@@ -5,6 +5,34 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [2.0.0-beta] - 2025-01-09
+
+### ✨ Adicionado - Sistema Multi-Projetos
+- **🏢 Gestão de múltiplos projetos independentes**: Cada projeto tem gestão financeira separada
+- **📊 Tabela de projetos**: Nova estrutura de banco para gerenciar projetos
+- **🔧 Configurações por projeto**: PIX, prazos e regras específicas para cada projeto
+- **👥 Sistema de membros**: Controle de acesso e permissões por projeto
+- **🌐 URLs amigáveis**: Sistema completo de navegação com URLs estruturadas
+- **📱 Novos shortcodes multi-projetos**: 4 novos shortcodes para interface pública
+- **💰 Página dedicada de doações**: Interface otimizada para cada projeto
+- **📋 Templates públicos completos**: Todas as views necessárias para multi-projetos
+
+### 🎨 Melhorado
+- **🎯 Navegação contextual**: Breadcrumbs e menus específicos por projeto
+- **📊 Relatórios isolados**: Livro-caixa e lançamentos filtrados por projeto
+- **🔍 Sistema de busca**: Consulta de lançamentos específicos por projeto
+- **⚡ Performance otimizada**: Consultas de banco organizadas por projeto
+- **🎨 Interface aprimorada**: Design responsivo e moderno para todas as páginas
+
+### 🔧 Estrutura Técnica
+- **Classe GC_Projeto**: Nova classe para gerenciamento completo de projetos
+- **Sistema de permissões**: Verificação de acesso por projeto
+- **Configurações avançadas**: Suporte a configurações específicas por projeto
+- **URLs dinâmicas**: Sistema de rewrite rules para navegação amigável
+- **Templates modulares**: Arquitetura flexível para customização
+
+---
+
 ## [1.1.1] - 2025-01-09
 
 ### ✨ Adicionado

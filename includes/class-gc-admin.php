@@ -48,6 +48,13 @@ class GC_Admin {
         add_action('wp_ajax_gc_verificar_limite_anonimo', array($this, 'ajax_verificar_limite_anonimo'));
         add_action('wp_ajax_nopriv_gc_verificar_limite_anonimo', array($this, 'ajax_verificar_limite_anonimo'));
         
+        // AJAX handlers para projetos v2.0.0
+        add_action('wp_ajax_gc_criar_projeto', array($this, 'ajax_criar_projeto'));
+        add_action('wp_ajax_gc_editar_projeto', array($this, 'ajax_editar_projeto'));
+        add_action('wp_ajax_gc_obter_projeto', array($this, 'ajax_obter_projeto'));
+        add_action('wp_ajax_gc_gerenciar_membros', array($this, 'ajax_gerenciar_membros'));
+        add_action('wp_ajax_gc_salvar_configuracoes_projeto', array($this, 'ajax_salvar_configuracoes_projeto'));
+        
         if (!wp_next_scheduled('gc_processar_vencimentos')) {
             wp_schedule_event(time(), 'hourly', 'gc_processar_vencimentos');
         }
@@ -56,81 +63,183 @@ class GC_Admin {
     }
     
     public function add_admin_menu() {
+        // Menu principal - Visão geral de toda a plataforma
         add_menu_page(
             __('Gestão Coletiva', 'gestao-coletiva'),
             __('Gestão Coletiva', 'gestao-coletiva'),
             'read',
             'gestao-coletiva',
-            array($this, 'dashboard_page'),
-            'dashicons-money-alt',
+            array($this, 'painel_page'),
+            'dashicons-groups',
             30
         );
         
+        // Painel - Visão consolidada de todos os projetos
         add_submenu_page(
             'gestao-coletiva',
-            __('Painel', 'gestao-coletiva'),
-            __('Painel', 'gestao-coletiva'),
+            __('Painel Geral', 'gestao-coletiva'),
+            __('🏠 Painel', 'gestao-coletiva'),
             'read',
             'gestao-coletiva',
-            array($this, 'dashboard_page')
+            array($this, 'painel_page')
+        );
+        
+        // === COLETIVO - QUILOMBO CIÊNCIA ===
+        add_submenu_page(
+            'gestao-coletiva',
+            __('Coletivo', 'gestao-coletiva'),
+            __('🏛️ Coletivo', 'gestao-coletiva'),
+            'read',
+            'gc-coletivo',
+            array($this, 'coletivo_page')
         );
         
         add_submenu_page(
             'gestao-coletiva',
-            __('Lançamentos', 'gestao-coletiva'),
-            __('Lançamentos', 'gestao-coletiva'),
+            __('Lançamentos - Coletivo', 'gestao-coletiva'),
+            __('├── Lançamentos', 'gestao-coletiva'),
             'read',
-            'gc-lancamentos',
-            array($this, 'lancamentos_page')
+            'gc-central-lancamentos',
+            array($this, 'central_lancamentos_page')
         );
         
         add_submenu_page(
             'gestao-coletiva',
-            __('Contestações', 'gestao-coletiva'),
-            __('Contestações', 'gestao-coletiva'),
+            __('Relatórios - Coletivo', 'gestao-coletiva'),
+            __('├── Relatórios', 'gestao-coletiva'),
             'read',
-            'gc-contestacoes',
-            array($this, 'contestacoes_page')
+            'gc-central-relatorios',
+            array($this, 'central_relatorios_page')
         );
         
         add_submenu_page(
             'gestao-coletiva',
-            __('Relatórios', 'gestao-coletiva'),
-            __('Relatórios', 'gestao-coletiva'),
+            __('Contestações - Coletivo', 'gestao-coletiva'),
+            __('└── Contestações', 'gestao-coletiva'),
             'read',
-            'gc-relatorios',
-            array($this, 'relatorios_page')
+            'gc-central-contestacoes',
+            array($this, 'central_contestacoes_page')
+        );
+        
+        // === TRILHAS E PROJETOS DESCENTRALIZADOS ===
+        add_submenu_page(
+            'gestao-coletiva',
+            __('Trilhas e Projetos', 'gestao-coletiva'),
+            __('🌳 Trilhas & Projetos', 'gestao-coletiva'),
+            'read',
+            'gc-trilhas',
+            array($this, 'trilhas_page')
         );
         
         add_submenu_page(
             'gestao-coletiva',
-            __('Configurações', 'gestao-coletiva'),
-            __('Configurações', 'gestao-coletiva'),
-            'manage_options',
-            'gc-configuracoes',
-            array($this, 'configuracoes_page')
+            __('Gerenciar Projetos', 'gestao-coletiva'),
+            __('├── Gerenciar Projetos', 'gestao-coletiva'),
+            'read',
+            'gc-projetos',
+            array($this, 'projetos_page')
         );
+        
+        
+        // === FERRAMENTAS E INTEGRAÇÃO ===
+        if (current_user_can('manage_options')) {
+            add_submenu_page(
+                'gestao-coletiva',
+                __('Integração Moodle', 'gestao-coletiva'),
+                __('🎓 Integração Moodle', 'gestao-coletiva'),
+                'manage_options',
+                'gc-moodle',
+                array($this, 'moodle_integration_page')
+            );
+            
+            add_submenu_page(
+                'gestao-coletiva',
+                __('Integração Kanboard', 'gestao-coletiva'),
+                __('📋 Integração Kanboard', 'gestao-coletiva'),
+                'manage_options',
+                'gc-kanboard',
+                array($this, 'kanboard_integration_page')
+            );
+        }
+        
+        // === API E CONFIGURAÇÕES ===
+        add_submenu_page(
+            'gestao-coletiva',
+            __('API REST', 'gestao-coletiva'),
+            __('🔌 API REST', 'gestao-coletiva'),
+            'read',
+            'gc-api',
+            array($this, 'api_page')
+        );
+        
+        if (current_user_can('manage_options')) {
+            add_submenu_page(
+                'gestao-coletiva',
+                __('Configurações do Plugin', 'gestao-coletiva'),
+                __('⚙️ Configurações Plugin', 'gestao-coletiva'),
+                'manage_options',
+                'gc-configuracoes-plugin',
+                array($this, 'configuracoes_plugin_page')
+            );
+            
+        }
     }
     
-    public function dashboard_page() {
-        include GC_PLUGIN_PATH . 'admin/views/dashboard.php';
+    // === PÁGINAS PRINCIPAIS ===
+    public function painel_page() {
+        include GC_PLUGIN_PATH . 'admin/views/painel.php';
     }
     
-    public function lancamentos_page() {
-        include GC_PLUGIN_PATH . 'admin/views/lancamentos.php';
+    // === COLETIVO ===
+    public function coletivo_page() {
+        // Forçar contexto do coletivo (sempre ID 1)
+        $_GET['projeto_id'] = 1;
+        include GC_PLUGIN_PATH . 'admin/views/coletivo/coletivo.php';
     }
     
-    public function contestacoes_page() {
-        include GC_PLUGIN_PATH . 'admin/views/contestacoes.php';
+    public function central_lancamentos_page() {
+        $_GET['projeto_id'] = 1;
+        include GC_PLUGIN_PATH . 'admin/views/coletivo/lancamentos.php';
     }
     
-    public function relatorios_page() {
-        include GC_PLUGIN_PATH . 'admin/views/relatorios.php';
+    public function central_relatorios_page() {
+        $_GET['projeto_id'] = 1;
+        include GC_PLUGIN_PATH . 'admin/views/coletivo/relatorios.php';
     }
     
-    public function configuracoes_page() {
-        include GC_PLUGIN_PATH . 'admin/views/configuracoes.php';
+    public function central_contestacoes_page() {
+        $_GET['projeto_id'] = 1;
+        include GC_PLUGIN_PATH . 'admin/views/coletivo/contestacoes.php';
     }
+    
+    // === TRILHAS E PROJETOS DESCENTRALIZADOS ===
+    public function trilhas_page() {
+        include GC_PLUGIN_PATH . 'admin/views/trilhas/trilhas.php';
+    }
+    
+    public function projetos_page() {
+        include GC_PLUGIN_PATH . 'admin/views/trilhas/projetos.php';
+    }
+    
+    
+    // === INTEGRAÇÕES ===
+    public function moodle_integration_page() {
+        include GC_PLUGIN_PATH . 'admin/views/moodle-integration.php';
+    }
+    
+    public function kanboard_integration_page() {
+        include GC_PLUGIN_PATH . 'admin/views/kanboard-integration.php';
+    }
+    
+    // === API E CONFIGURAÇÕES ===
+    public function api_page() {
+        include GC_PLUGIN_PATH . 'admin/views/api.php';
+    }
+    
+    public function configuracoes_plugin_page() {
+        include GC_PLUGIN_PATH . 'admin/views/configuracoes/configuracoes-plugin.php';
+    }
+    
     
     public function ajax_criar_lancamento() {
         if (!isset($_POST['nonce']) || !wp_verify_nonce($_POST['nonce'], 'gc_nonce')) {
@@ -1158,5 +1267,253 @@ class GC_Admin {
         );
         
         wp_send_json_success($dados);
+    }
+    
+    // ==================== FUNÇÕES AJAX PARA PROJETOS v2.0.0 ====================
+    
+    /**
+     * Criar novo projeto via AJAX
+     */
+    public function ajax_criar_projeto() {
+        if (!isset($_POST['nonce']) || !wp_verify_nonce($_POST['nonce'], 'gc_nonce')) {
+            wp_send_json_error(__('Nonce inválido', 'gestao-coletiva'));
+            return;
+        }
+        
+        if (!is_user_logged_in()) {
+            wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
+            return;
+        }
+        
+        // Verificar permissões para criar projeto
+        if (!current_user_can('manage_options') && !current_user_can('publish_posts')) {
+            wp_send_json_error(__('Você não tem permissão para criar projetos', 'gestao-coletiva'));
+            return;
+        }
+        
+        // Sanitizar dados
+        $dados = [
+            'nome' => sanitize_text_field($_POST['nome']),
+            'slug' => sanitize_title($_POST['slug']),
+            'descricao' => sanitize_textarea_field($_POST['descricao']),
+            'objetivo_financeiro' => !empty($_POST['objetivo_financeiro']) ? floatval($_POST['objetivo_financeiro']) : null,
+            'status' => sanitize_text_field($_POST['status']),
+            'visibilidade' => sanitize_text_field($_POST['visibilidade']),
+        ];
+        
+        // Validação básica
+        if (empty($dados['nome'])) {
+            wp_send_json_error(__('Nome do projeto é obrigatório', 'gestao-coletiva'));
+            return;
+        }
+        
+        $resultado = GC_Projeto::create($dados);
+        
+        if (is_wp_error($resultado)) {
+            wp_send_json_error($resultado->get_error_message());
+        } else {
+            wp_send_json_success([
+                'message' => __('Projeto criado com sucesso!', 'gestao-coletiva'),
+                'projeto_id' => $resultado
+            ]);
+        }
+    }
+    
+    /**
+     * Editar projeto via AJAX
+     */
+    public function ajax_editar_projeto() {
+        if (!isset($_POST['nonce']) || !wp_verify_nonce($_POST['nonce'], 'gc_nonce')) {
+            wp_send_json_error(__('Nonce inválido', 'gestao-coletiva'));
+            return;
+        }
+        
+        if (!is_user_logged_in()) {
+            wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
+            return;
+        }
+        
+        $projeto_id = intval($_POST['projeto_id']);
+        
+        // Verificar permissões para editar projeto
+        if (!current_user_can('manage_options') && !GC_Projeto::user_can('admin', $projeto_id)) {
+            wp_send_json_error(__('Você não tem permissão para editar este projeto', 'gestao-coletiva'));
+            return;
+        }
+        
+        // Sanitizar dados
+        $dados = [
+            'nome' => sanitize_text_field($_POST['nome']),
+            'slug' => sanitize_title($_POST['slug']),
+            'descricao' => sanitize_textarea_field($_POST['descricao']),
+            'objetivo_financeiro' => !empty($_POST['objetivo_financeiro']) ? floatval($_POST['objetivo_financeiro']) : null,
+            'status' => sanitize_text_field($_POST['status']),
+            'visibilidade' => sanitize_text_field($_POST['visibilidade']),
+        ];
+        
+        $resultado = GC_Projeto::update($projeto_id, $dados);
+        
+        if (is_wp_error($resultado)) {
+            wp_send_json_error($resultado->get_error_message());
+        } else {
+            wp_send_json_success([
+                'message' => __('Projeto atualizado com sucesso!', 'gestao-coletiva')
+            ]);
+        }
+    }
+    
+    /**
+     * Obter dados de um projeto via AJAX
+     */
+    public function ajax_obter_projeto() {
+        if (!isset($_POST['nonce']) || !wp_verify_nonce($_POST['nonce'], 'gc_nonce')) {
+            wp_send_json_error(__('Nonce inválido', 'gestao-coletiva'));
+            return;
+        }
+        
+        if (!is_user_logged_in()) {
+            wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
+            return;
+        }
+        
+        $projeto_id = intval($_POST['projeto_id']);
+        $projeto = GC_Projeto::get_by_id($projeto_id);
+        
+        if (!$projeto) {
+            wp_send_json_error(__('Projeto não encontrado', 'gestao-coletiva'));
+            return;
+        }
+        
+        // Verificar permissões para visualizar projeto
+        if (!current_user_can('manage_options') && !GC_Projeto::user_can('view', $projeto_id)) {
+            wp_send_json_error(__('Você não tem permissão para visualizar este projeto', 'gestao-coletiva'));
+            return;
+        }
+        
+        wp_send_json_success([
+            'projeto' => $projeto,
+            'resumo' => GC_Projeto::get_financial_summary($projeto_id)
+        ]);
+    }
+    
+    /**
+     * Gerenciar membros do projeto via AJAX
+     */
+    public function ajax_gerenciar_membros() {
+        if (!isset($_POST['nonce']) || !wp_verify_nonce($_POST['nonce'], 'gc_nonce')) {
+            wp_send_json_error(__('Nonce inválido', 'gestao-coletiva'));
+            return;
+        }
+        
+        if (!is_user_logged_in()) {
+            wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
+            return;
+        }
+        
+        $projeto_id = intval($_POST['projeto_id']);
+        $acao = sanitize_text_field($_POST['acao']);
+        
+        // Verificar permissões para gerenciar membros
+        if (!current_user_can('manage_options') && !GC_Projeto::user_can('manage_members', $projeto_id)) {
+            wp_send_json_error(__('Você não tem permissão para gerenciar membros deste projeto', 'gestao-coletiva'));
+            return;
+        }
+        
+        switch ($acao) {
+            case 'listar':
+                $membros = GC_Projeto::get_members($projeto_id);
+                wp_send_json_success(['membros' => $membros]);
+                break;
+                
+            case 'adicionar':
+                $usuario_id = intval($_POST['usuario_id']);
+                $role = sanitize_text_field($_POST['role']);
+                
+                $resultado = GC_Projeto::add_member($projeto_id, $usuario_id, $role);
+                
+                if ($resultado === false) {
+                    wp_send_json_error(__('Erro ao adicionar membro', 'gestao-coletiva'));
+                } else {
+                    wp_send_json_success([
+                        'message' => __('Membro adicionado com sucesso!', 'gestao-coletiva')
+                    ]);
+                }
+                break;
+                
+            case 'remover':
+                $usuario_id = intval($_POST['usuario_id']);
+                
+                $resultado = GC_Projeto::remove_member($projeto_id, $usuario_id);
+                
+                if ($resultado === false) {
+                    wp_send_json_error(__('Erro ao remover membro', 'gestao-coletiva'));
+                } else {
+                    wp_send_json_success([
+                        'message' => __('Membro removido com sucesso!', 'gestao-coletiva')
+                    ]);
+                }
+                break;
+                
+            default:
+                wp_send_json_error(__('Ação inválida', 'gestao-coletiva'));
+                break;
+        }
+    }
+    
+    public function ajax_salvar_configuracoes_projeto() {
+        if (!isset($_POST['nonce']) || !wp_verify_nonce($_POST['nonce'], 'gc_nonce')) {
+            wp_send_json_error(__('Nonce inválido', 'gestao-coletiva'));
+            return;
+        }
+        
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(__('Você não tem permissão para acessar esta função', 'gestao-coletiva'));
+            return;
+        }
+        
+        $projeto_id = intval($_POST['projeto_id']);
+        if (!$projeto_id) {
+            wp_send_json_error(__('ID do projeto inválido', 'gestao-coletiva'));
+            return;
+        }
+        
+        $projeto = GC_Projeto::get_by_id($projeto_id);
+        if (!$projeto) {
+            wp_send_json_error(__('Projeto não encontrado', 'gestao-coletiva'));
+            return;
+        }
+        
+        // Coletar configurações do projeto
+        $configuracoes = array(
+            'chave_pix_projeto' => sanitize_text_field($_POST['chave_pix_projeto'] ?? ''),
+            'nome_beneficiario_pix_projeto' => sanitize_text_field($_POST['nome_beneficiario_pix_projeto'] ?? ''),
+            'limite_doacao_maxima_projeto' => floatval($_POST['limite_doacao_maxima_projeto'] ?? 0),
+            'limite_despesa_maxima_projeto' => floatval($_POST['limite_despesa_maxima_projeto'] ?? 0),
+            'exibir_relatorio_publico' => isset($_POST['exibir_relatorio_publico']) ? 1 : 0,
+            'permitir_doacao_anonima_projeto' => isset($_POST['permitir_doacao_anonima_projeto']) ? 1 : 0,
+            'mensagem_agradecimento_projeto' => sanitize_textarea_field($_POST['mensagem_agradecimento_projeto'] ?? ''),
+            'instrucoes_contribuicao_projeto' => sanitize_textarea_field($_POST['instrucoes_contribuicao_projeto'] ?? '')
+        );
+        
+        // Salvar configurações na tabela gc_configuracoes com prefixo do projeto
+        $saved = 0;
+        foreach ($configuracoes as $key => $value) {
+            if (empty($value) && $value !== '0' && $value !== 0) {
+                // Se valor está vazio, remove a configuração (define como NULL)
+                GC_Database::update_setting("projeto_{$projeto_id}_{$key}", null);
+                $saved++;
+            } else {
+                // Salva a configuração
+                if (GC_Database::update_setting("projeto_{$projeto_id}_{$key}", $value)) {
+                    $saved++;
+                }
+            }
+        }
+        
+        if ($saved > 0 || empty($configuracoes)) {
+            wp_send_json_success(__('Configurações do projeto salvas com sucesso!', 'gestao-coletiva'));
+        } else {
+            wp_send_json_error(__('Erro ao salvar configurações do projeto', 'gestao-coletiva'));
+        }
     }
 }

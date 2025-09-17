@@ -1034,6 +1034,13 @@ jQuery(document).ready(function($) {
         $('#btn-limpar-tudo').prop('disabled', !$(this).is(':checked'));
     });
     
+    // Botão Editar Coletivo
+    $(document).on('click', '.gc-editar-coletivo', function(e) {
+        e.preventDefault();
+        var projetoId = $(this).data('projeto-id');
+        gc_abrir_modal_editar_coletivo(projetoId);
+    });
+
     // Limpar todos os dados
     // Handler para cancelar recorrência
     $('.gc-cancelar-recorrencia').on('click', function() {
@@ -1725,6 +1732,127 @@ jQuery(document).ready(function($) {
                         location.reload();
                     } else {
                         alert('Erro: ' + response.data);
+                    }
+                },
+                error: function() {
+                    alert('Erro ao processar solicitação');
+                }
+            });
+        });
+    }
+    
+    // Função para abrir modal de editar coletivo
+    function gc_abrir_modal_editar_coletivo(projetoId) {
+        var html = '<div class="gc-modal-editar-coletivo">';
+        html += '<h3>Editar Coletivo</h3>';
+        html += '<form id="form-editar-coletivo">';
+        html += '<table class="form-table">';
+        
+        html += '<tr>';
+        html += '<th><label>Nome do Coletivo *</label></th>';
+        html += '<td><input type="text" name="nome" id="coletivo-nome" required class="regular-text"></td>';
+        html += '</tr>';
+        
+        html += '<tr>';
+        html += '<th><label>Slug</label></th>';
+        html += '<td><input type="text" name="slug" id="coletivo-slug" class="regular-text">';
+        html += '<p class="description">URL amigável (auto-gerada se vazia)</p></td>';
+        html += '</tr>';
+        
+        html += '<tr>';
+        html += '<th><label>Descrição</label></th>';
+        html += '<td><textarea name="descricao" id="coletivo-descricao" rows="4" class="large-text"></textarea></td>';
+        html += '</tr>';
+        
+        html += '<tr>';
+        html += '<th><label>Status</label></th>';
+        html += '<td><select name="status" id="coletivo-status">';
+        html += '<option value="ativo">Ativo</option>';
+        html += '<option value="pausado">Pausado</option>';
+        html += '<option value="arquivado">Arquivado</option>';
+        html += '</select></td>';
+        html += '</tr>';
+        
+        html += '<tr>';
+        html += '<th><label>Visibilidade</label></th>';
+        html += '<td><select name="visibilidade" id="coletivo-visibilidade">';
+        html += '<option value="publico">Público</option>';
+        html += '<option value="listado">Listado</option>';
+        html += '<option value="privado">Privado</option>';
+        html += '</select></td>';
+        html += '</tr>';
+        
+        html += '</table>';
+        html += '<input type="hidden" name="projeto_id" value="' + projetoId + '">';
+        html += '<p>';
+        html += '<button type="submit" class="button button-primary">Salvar Alterações</button> ';
+        html += '<button type="button" class="button gc-fechar-modal">Cancelar</button>';
+        html += '</p>';
+        html += '</form>';
+        html += '</div>';
+        
+        gc_abrir_modal(html);
+        
+        // Carregar dados atuais do coletivo
+        $.ajax({
+            url: ajaxurl,
+            type: 'POST',
+            data: {
+                action: 'gc_obter_projeto',
+                projeto_id: projetoId,
+                nonce: gc_ajax.nonce
+            },
+            success: function(response) {
+                if (response.success && response.data && response.data.projeto) {
+                    var projeto = response.data.projeto;
+                    $('#coletivo-nome').val(projeto.nome || '');
+                    $('#coletivo-slug').val(projeto.slug || '');
+                    $('#coletivo-descricao').val(projeto.descricao || '');
+                    $('#coletivo-status').val(projeto.status || 'ativo');
+                    $('#coletivo-visibilidade').val(projeto.visibilidade || 'publico');
+                } else {
+                    alert('Erro ao carregar dados do coletivo: ' + (response.data || 'Erro desconhecido'));
+                }
+            },
+            error: function() {
+                alert('Erro na comunicação com o servidor');
+            }
+        });
+        
+        // Auto-gerar slug
+        $('#coletivo-nome').on('input', function() {
+            var nome = $(this).val();
+            var slug = nome.toLowerCase()
+                          .replace(/[àáâãäåª]/g, 'a')
+                          .replace(/[èéêë]/g, 'e')
+                          .replace(/[ìíîï]/g, 'i')
+                          .replace(/[òóôõö]/g, 'o')
+                          .replace(/[ùúûü]/g, 'u')
+                          .replace(/[ç]/g, 'c')
+                          .replace(/[^a-z0-9]/g, '-')
+                          .replace(/-+/g, '-')
+                          .replace(/^-|-$/g, '');
+            $('#coletivo-slug').val(slug);
+        });
+        
+        // Handler para submissão do formulário
+        $('#form-editar-coletivo').on('submit', function(e) {
+            e.preventDefault();
+            
+            var formData = $(this).serialize();
+            formData += '&action=gc_editar_projeto&nonce=' + gc_ajax.nonce;
+            
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                data: formData,
+                success: function(response) {
+                    if (response.success) {
+                        alert('Coletivo atualizado com sucesso!');
+                        gc_fechar_modal();
+                        location.reload();
+                    } else {
+                        alert('Erro: ' + (response.data || 'Erro desconhecido'));
                     }
                 },
                 error: function() {

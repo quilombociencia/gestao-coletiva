@@ -1,0 +1,895 @@
+<?php
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+// $projeto foi definido no shortcode
+if (!$projeto) {
+    return;
+}
+
+// Obter configurações do projeto
+$chave_pix = GC_Database::get_setting_by_project('chave_pix', $projeto->id);
+$nome_beneficiario = GC_Database::get_setting_by_project('nome_beneficiario_pix', $projeto->id);
+$agradecimento_certificado = GC_Database::get_setting_by_project('agradecimento_certificado', $projeto->id);
+
+// Obter resumo financeiro para mostrar progresso
+$resumo = GC_Projeto::get_financial_summary($projeto->id);
+
+// Calcular progresso se há objetivo
+$progresso = 0;
+$meta_atingida = false;
+if ($projeto->objetivo_financeiro && $projeto->objetivo_financeiro > 0) {
+    $progresso = ($resumo->total_receitas / $projeto->objetivo_financeiro) * 100;
+    $meta_atingida = $progresso >= 100;
+}
+
+// Verificar se usuário pode contribuir
+$pode_contribuir = is_user_logged_in() && (
+    current_user_can('manage_options') || 
+    GC_Projeto::user_can('create', $projeto->id)
+);
+
+// Obter doações recentes para mostrar apoiadores
+$doacoes_recentes = GC_Lancamento::get_by_project($projeto->id, [
+    'tipo' => 'receita',
+    'estados' => ['efetivado', 'confirmado', 'aceito', 'retificado_comunidade'],
+    'limit' => 10,
+    'order' => 'data_criacao DESC'
+]);
+
+?>
+
+<div class="gc-projeto-doar-container">
+    
+    <!-- Breadcrumb -->
+    <nav class="gc-breadcrumb">
+        <a href="<?php echo home_url(); ?>"><?php _e('Início', 'gestao-coletiva'); ?></a>
+        <span class="separator">›</span>
+        <a href="<?php echo home_url('/projetos/'); ?>"><?php _e('Projetos', 'gestao-coletiva'); ?></a>
+        <span class="separator">›</span>
+        <a href="<?php echo home_url('/projeto/' . $projeto->slug . '/'); ?>"><?php echo esc_html($projeto->nome); ?></a>
+        <span class="separator">›</span>
+        <span class="current"><?php _e('Fazer Doação', 'gestao-coletiva'); ?></span>
+    </nav>
+    
+    <!-- Header da campanha -->
+    <div class="gc-campanha-header">
+        <?php if ($projeto->logo): ?>
+            <img src="<?php echo esc_url($projeto->logo); ?>" 
+                 alt="<?php echo esc_attr($projeto->nome); ?>" 
+                 class="gc-projeto-logo">
+        <?php endif; ?>
+        
+        <div class="gc-campanha-info">
+            <h1><?php _e('Apoie:', 'gestao-coletiva'); ?> <?php echo esc_html($projeto->nome); ?></h1>
+            
+            <?php if ($projeto->descricao): ?>
+                <p class="gc-projeto-descricao"><?php echo esc_html($projeto->descricao); ?></p>
+            <?php endif; ?>
+            
+            <?php if ($meta_atingida): ?>
+                <div class="gc-meta-atingida">
+                    🎉 <strong><?php _e('Meta atingida!', 'gestao-coletiva'); ?></strong> 
+                    <?php _e('Mas você ainda pode contribuir para ampliar o impacto.', 'gestao-coletiva'); ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+    
+    <!-- Progresso da campanha -->
+    <?php if ($projeto->objetivo_financeiro && $projeto->objetivo_financeiro > 0): ?>
+    <div class="gc-progresso-campanha">
+        <div class="gc-progresso-info">
+            <div class="gc-progresso-stats">
+                <div class="gc-stat-arrecadado">
+                    <strong>R$ <?php echo number_format($resumo->total_receitas, 2, ',', '.'); ?></strong>
+                    <span><?php _e('arrecadados', 'gestao-coletiva'); ?></span>
+                </div>
+                <div class="gc-stat-meta">
+                    <strong><?php echo number_format($progresso, 1); ?>%</strong>
+                    <span><?php _e('da meta de', 'gestao-coletiva'); ?> R$ <?php echo number_format($projeto->objetivo_financeiro, 2, ',', '.'); ?></span>
+                </div>
+                <div class="gc-stat-falta">
+                    <strong>R$ <?php echo number_format(max(0, $projeto->objetivo_financeiro - $resumo->total_receitas), 2, ',', '.'); ?></strong>
+                    <span><?php _e('ainda necessários', 'gestao-coletiva'); ?></span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="gc-barra-progresso">
+            <div class="gc-progresso-fill" style="width: <?php echo min(100, $progresso); ?>%;"></div>
+        </div>
+    </div>
+    <?php endif; ?>
+    
+    <!-- Informações importantes -->
+    <div class="gc-info-importante">
+        <div class="gc-info-item">
+            <div class="gc-info-icon">🔍</div>
+            <div class="gc-info-content">
+                <h3><?php _e('Transparência Total', 'gestao-coletiva'); ?></h3>
+                <p><?php _e('Todas as doações são públicas e verificáveis. Você pode acompanhar como cada centavo é usado.', 'gestao-coletiva'); ?></p>
+            </div>
+        </div>
+        
+        <div class="gc-info-item">
+            <div class="gc-info-icon">📄</div>
+            <div class="gc-info-content">
+                <h3><?php _e('Certificado Digital', 'gestao-coletiva'); ?></h3>
+                <p><?php _e('Após a verificação, você receberá um certificado digital de doação com QR Code para autenticidade.', 'gestao-coletiva'); ?></p>
+            </div>
+        </div>
+        
+        <div class="gc-info-item">
+            <div class="gc-info-icon">💡</div>
+            <div class="gc-info-content">
+                <h3><?php _e('Sistema Colaborativo', 'gestao-coletiva'); ?></h3>
+                <p><?php _e('A comunidade pode contestar e verificar todos os lançamentos, garantindo a veracidade das informações.', 'gestao-coletiva'); ?></p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Formulário de doação -->
+    <?php if ($pode_contribuir): ?>
+    <div class="gc-form-doacao">
+        <h2><?php _e('Fazer Doação', 'gestao-coletiva'); ?></h2>
+        
+        <!-- Valores sugeridos -->
+        <div class="gc-valores-sugeridos">
+            <h3><?php _e('Valores sugeridos:', 'gestao-coletiva'); ?></h3>
+            <div class="gc-valores-grid">
+                <button class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(25.00)">R$ 25</button>
+                <button class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(50.00)">R$ 50</button>
+                <button class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(100.00)">R$ 100</button>
+                <button class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(200.00)">R$ 200</button>
+                <button class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(500.00)">R$ 500</button>
+                <button class="gc-valor-custom" onclick="gcMostrarCampoPersonalizado()"><?php _e('Outro valor', 'gestao-coletiva'); ?></button>
+            </div>
+        </div>
+        
+        <!-- Formulário principal -->
+        <form id="gcFormDoacao" class="gc-form-principal">
+            <div class="gc-form-group">
+                <label for="valor_doacao"><?php _e('Valor da doação (R$):', 'gestao-coletiva'); ?></label>
+                <input type="number" 
+                       id="valor_doacao" 
+                       name="valor" 
+                       step="0.01" 
+                       min="0.01" 
+                       required
+                       class="gc-input gc-input-valor"
+                       placeholder="0,00">
+                <small class="gc-help-text" id="gc_valor_help"></small>
+            </div>
+            
+            <div class="gc-form-group">
+                <label for="descricao_doacao"><?php _e('Descrição da doação:', 'gestao-coletiva'); ?></label>
+                <input type="text" 
+                       id="descricao_doacao" 
+                       name="descricao" 
+                       required
+                       class="gc-input"
+                       placeholder="<?php _e('Ex: Apoio ao projeto', 'gestao-coletiva'); ?>">
+            </div>
+            
+            <div class="gc-form-group">
+                <label for="recorrencia_doacao"><?php _e('Frequência:', 'gestao-coletiva'); ?></label>
+                <select id="recorrencia_doacao" name="recorrencia" class="gc-input">
+                    <option value="unica"><?php _e('Doação única', 'gestao-coletiva'); ?></option>
+                    <option value="mensal"><?php _e('Mensal', 'gestao-coletiva'); ?></option>
+                    <option value="trimestral"><?php _e('Trimestral', 'gestao-coletiva'); ?></option>
+                    <option value="anual"><?php _e('Anual', 'gestao-coletiva'); ?></option>
+                </select>
+            </div>
+            
+            <div class="gc-form-group">
+                <textarea id="detalhes_doacao" 
+                          name="detalhes" 
+                          class="gc-textarea"
+                          rows="3"
+                          placeholder="<?php _e('Detalhes adicionais ou mensagem (opcional)', 'gestao-coletiva'); ?>"></textarea>
+            </div>
+            
+            <div class="gc-form-group gc-checkbox-group" id="gc_anonimo_group" style="display: none;">
+                <label class="gc-checkbox-label">
+                    <input type="checkbox" id="doacao_anonima" name="anonima" value="1">
+                    <?php _e('Fazer doação anônima', 'gestao-coletiva'); ?>
+                    <small class="gc-help-text"><?php _e('Seu nome não aparecerá nas listas públicas', 'gestao-coletiva'); ?></small>
+                </label>
+            </div>
+            
+            <button type="submit" class="gc-button gc-button-success gc-button-large">
+                <?php _e('Registrar Doação', 'gestao-coletiva'); ?>
+            </button>
+            
+            <input type="hidden" name="projeto_id" value="<?php echo $projeto->id; ?>">
+            <input type="hidden" name="action" value="gc_criar_lancamento">
+            <input type="hidden" name="nonce" value="<?php echo wp_create_nonce('gc_criar_lancamento'); ?>">
+        </form>
+        
+        <!-- Informações PIX -->
+        <?php if (!empty($chave_pix)): ?>
+        <div id="gcInfoPix" class="gc-pix-instructions" style="display: none;">
+            <h3><?php _e('Instruções para PIX', 'gestao-coletiva'); ?></h3>
+            
+            <div class="gc-pix-step">
+                <div class="gc-step-number">1</div>
+                <div class="gc-step-content">
+                    <h4><?php _e('Faça o PIX', 'gestao-coletiva'); ?></h4>
+                    <div class="gc-pix-details">
+                        <div class="gc-pix-item">
+                            <strong><?php _e('Chave PIX:', 'gestao-coletiva'); ?></strong>
+                            <span class="gc-pix-key" onclick="gcCopiarTexto('<?php echo esc_js($chave_pix); ?>')">
+                                <?php echo esc_html($chave_pix); ?>
+                                <small><?php _e('(clique para copiar)', 'gestao-coletiva'); ?></small>
+                            </span>
+                        </div>
+                        <?php if (!empty($nome_beneficiario)): ?>
+                        <div class="gc-pix-item">
+                            <strong><?php _e('Beneficiário:', 'gestao-coletiva'); ?></strong>
+                            <?php echo esc_html($nome_beneficiario); ?>
+                        </div>
+                        <?php endif; ?>
+                        <div class="gc-pix-item">
+                            <strong><?php _e('Valor:', 'gestao-coletiva'); ?></strong>
+                            <span id="gcValorPix">R$ 0,00</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="gc-pix-step">
+                <div class="gc-step-number">2</div>
+                <div class="gc-step-content">
+                    <h4><?php _e('Aguarde a verificação', 'gestao-coletiva'); ?></h4>
+                    <p><?php _e('Nossa equipe verificará a transferência e confirmará sua doação. Você será notificado por email.', 'gestao-coletiva'); ?></p>
+                </div>
+            </div>
+            
+            <div class="gc-pix-step">
+                <div class="gc-step-number">3</div>
+                <div class="gc-step-content">
+                    <h4><?php _e('Receba seu certificado', 'gestao-coletiva'); ?></h4>
+                    <p><?php _e('Após a aprovação, você poderá gerar seu certificado digital de doação.', 'gestao-coletiva'); ?></p>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
+    </div>
+    <?php else: ?>
+    <div class="gc-login-required">
+        <h2><?php _e('Login Necessário', 'gestao-coletiva'); ?></h2>
+        <p><?php _e('Para fazer uma doação, você precisa estar logado em sua conta.', 'gestao-coletiva'); ?></p>
+        <div class="gc-login-actions">
+            <a href="<?php echo wp_login_url(get_permalink()); ?>" class="gc-button gc-button-primary">
+                <?php _e('Fazer Login', 'gestao-coletiva'); ?>
+            </a>
+            <a href="<?php echo wp_registration_url(); ?>" class="gc-button gc-button-outline">
+                <?php _e('Criar Conta', 'gestao-coletiva'); ?>
+            </a>
+        </div>
+    </div>
+    <?php endif; ?>
+    
+    <!-- Apoiadores recentes -->
+    <?php if (!empty($doacoes_recentes)): ?>
+    <div class="gc-apoiadores-recentes">
+        <h2><?php _e('Apoiadores Recentes', 'gestao-coletiva'); ?></h2>
+        <div class="gc-apoiadores-lista">
+            <?php foreach ($doacoes_recentes as $doacao): ?>
+            <div class="gc-apoiador-item">
+                <div class="gc-apoiador-info">
+                    <div class="gc-apoiador-nome">
+                        <?php if (gc_deve_mostrar_autoria_publica($doacao)): ?>
+                            <?php 
+                            $autor = get_user_by('id', $doacao->autor_id);
+                            echo $autor ? esc_html($autor->display_name) : __('Usuário removido', 'gestao-coletiva');
+                            ?>
+                        <?php else: ?>
+                            <em><?php _e('Apoiador anônimo', 'gestao-coletiva'); ?></em>
+                        <?php endif; ?>
+                    </div>
+                    <div class="gc-apoiador-descricao"><?php echo esc_html($doacao->descricao_curta); ?></div>
+                </div>
+                <div class="gc-apoiador-valor">
+                    R$ <?php echo number_format($doacao->valor, 2, ',', '.'); ?>
+                </div>
+                <div class="gc-apoiador-data">
+                    <?php echo wp_date('d/m/Y', strtotime($doacao->data_criacao)); ?>
+                </div>
+            </div>
+            <?php endforeach; ?>
+        </div>
+        
+        <div class="gc-ver-mais-apoiadores">
+            <a href="<?php echo home_url('/projeto/' . $projeto->slug . '/livro-caixa/'); ?>" 
+               class="gc-button gc-button-outline">
+                <?php _e('Ver todas as doações', 'gestao-coletiva'); ?>
+            </a>
+        </div>
+    </div>
+    <?php endif; ?>
+    
+    <!-- Navegação -->
+    <div class="gc-navigation">
+        <a href="<?php echo home_url('/projeto/' . $projeto->slug . '/'); ?>" 
+           class="gc-button gc-button-secondary">
+            ← <?php _e('Voltar ao Projeto', 'gestao-coletiva'); ?>
+        </a>
+        <a href="<?php echo home_url('/projeto/' . $projeto->slug . '/livro-caixa/'); ?>" 
+           class="gc-button gc-button-outline">
+            <?php _e('Ver Transparência Completa', 'gestao-coletiva'); ?> →
+        </a>
+    </div>
+    
+</div>
+
+<style>
+.gc-projeto-doar-container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+.gc-campanha-header {
+    display: flex;
+    align-items: center;
+    gap: 30px;
+    margin-bottom: 40px;
+    padding: 30px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-radius: 15px;
+}
+
+.gc-projeto-logo {
+    width: 100px;
+    height: 100px;
+    object-fit: cover;
+    border-radius: 15px;
+    border: 3px solid rgba(255,255,255,0.3);
+}
+
+.gc-campanha-info {
+    flex: 1;
+}
+
+.gc-campanha-info h1 {
+    margin: 0 0 15px 0;
+    color: white;
+    font-size: 2em;
+}
+
+.gc-projeto-descricao {
+    margin: 0;
+    font-size: 1.1em;
+    opacity: 0.9;
+    line-height: 1.6;
+}
+
+.gc-meta-atingida {
+    background: rgba(255,255,255,0.2);
+    padding: 15px;
+    border-radius: 8px;
+    margin-top: 20px;
+    font-size: 1.1em;
+}
+
+.gc-progresso-campanha {
+    background: white;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    margin-bottom: 40px;
+}
+
+.gc-progresso-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 30px;
+    margin-bottom: 25px;
+    text-align: center;
+}
+
+.gc-progresso-stats strong {
+    display: block;
+    font-size: 1.8em;
+    color: #333;
+    margin-bottom: 5px;
+}
+
+.gc-progresso-stats span {
+    color: #666;
+    font-size: 0.9em;
+}
+
+.gc-barra-progresso {
+    height: 12px;
+    background: #e9ecef;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.gc-progresso-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #28a745 0%, #20c997 100%);
+    transition: width 1s ease;
+}
+
+.gc-info-importante {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 20px;
+    margin-bottom: 40px;
+}
+
+.gc-info-item {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    display: flex;
+    align-items: start;
+    gap: 15px;
+}
+
+.gc-info-icon {
+    font-size: 2em;
+    flex-shrink: 0;
+}
+
+.gc-info-content h3 {
+    margin: 0 0 10px 0;
+    color: #333;
+    font-size: 1.1em;
+}
+
+.gc-info-content p {
+    margin: 0;
+    color: #666;
+    line-height: 1.5;
+    font-size: 0.95em;
+}
+
+.gc-form-doacao {
+    background: white;
+    padding: 40px;
+    border-radius: 15px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    margin-bottom: 40px;
+}
+
+.gc-form-doacao h2 {
+    margin: 0 0 30px 0;
+    color: #333;
+    text-align: center;
+}
+
+.gc-valores-sugeridos {
+    margin-bottom: 30px;
+}
+
+.gc-valores-sugeridos h3 {
+    margin: 0 0 15px 0;
+    color: #333;
+}
+
+.gc-valores-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 15px;
+}
+
+.gc-valor-sugerido,
+.gc-valor-custom {
+    padding: 15px;
+    border: 2px solid #e9ecef;
+    background: white;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s;
+    font-size: 1.1em;
+    font-weight: bold;
+    text-align: center;
+}
+
+.gc-valor-sugerido:hover,
+.gc-valor-custom:hover,
+.gc-valor-sugerido.selected {
+    border-color: #0073aa;
+    background: #f0f8ff;
+    color: #0073aa;
+}
+
+.gc-form-principal {
+    margin-top: 30px;
+}
+
+.gc-form-group {
+    margin-bottom: 25px;
+}
+
+.gc-form-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: bold;
+    color: #333;
+}
+
+.gc-input,
+.gc-textarea {
+    width: 100%;
+    padding: 12px 15px;
+    border: 2px solid #e9ecef;
+    border-radius: 8px;
+    font-size: 1em;
+    transition: border-color 0.3s;
+}
+
+.gc-input:focus,
+.gc-textarea:focus {
+    outline: none;
+    border-color: #0073aa;
+}
+
+.gc-input-valor {
+    font-size: 1.2em;
+    font-weight: bold;
+}
+
+.gc-checkbox-group {
+    background: #f8f9fa;
+    padding: 20px;
+    border-radius: 8px;
+}
+
+.gc-checkbox-label {
+    display: flex;
+    align-items: start;
+    gap: 10px;
+    cursor: pointer;
+    font-weight: normal;
+}
+
+.gc-checkbox-label input[type="checkbox"] {
+    margin: 0;
+    width: auto;
+}
+
+.gc-button-large {
+    width: 100%;
+    padding: 20px;
+    font-size: 1.2em;
+    font-weight: bold;
+    margin-top: 20px;
+}
+
+.gc-pix-instructions {
+    background: #e8f4f8;
+    padding: 30px;
+    border-radius: 12px;
+    margin-top: 30px;
+    border-left: 5px solid #0073aa;
+}
+
+.gc-pix-instructions h3 {
+    margin: 0 0 25px 0;
+    color: #333;
+    text-align: center;
+}
+
+.gc-pix-step {
+    display: flex;
+    align-items: start;
+    gap: 20px;
+    margin-bottom: 25px;
+}
+
+.gc-step-number {
+    width: 40px;
+    height: 40px;
+    background: #0073aa;
+    color: white;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    flex-shrink: 0;
+}
+
+.gc-step-content {
+    flex: 1;
+}
+
+.gc-step-content h4 {
+    margin: 0 0 10px 0;
+    color: #333;
+}
+
+.gc-pix-details {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    margin: 15px 0;
+}
+
+.gc-pix-item {
+    margin-bottom: 15px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.gc-pix-key {
+    background: #f8f9fa;
+    padding: 10px 15px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 1px solid #0073aa;
+    transition: all 0.3s;
+    font-family: monospace;
+    font-weight: bold;
+}
+
+.gc-pix-key:hover {
+    background: #f0f8ff;
+}
+
+.gc-login-required {
+    background: white;
+    padding: 40px;
+    border-radius: 15px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    text-align: center;
+    margin-bottom: 40px;
+}
+
+.gc-login-required h2 {
+    margin: 0 0 20px 0;
+    color: #333;
+}
+
+.gc-login-actions {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-top: 25px;
+}
+
+.gc-apoiadores-recentes {
+    background: white;
+    padding: 40px;
+    border-radius: 15px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    margin-bottom: 40px;
+}
+
+.gc-apoiadores-recentes h2 {
+    margin: 0 0 25px 0;
+    color: #333;
+    text-align: center;
+}
+
+.gc-apoiadores-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.gc-apoiador-item {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 20px;
+    align-items: center;
+    padding: 20px;
+    background: #f8f9fa;
+    border-radius: 8px;
+}
+
+.gc-apoiador-nome {
+    font-weight: bold;
+    color: #333;
+    margin-bottom: 5px;
+}
+
+.gc-apoiador-descricao {
+    color: #666;
+    font-size: 0.9em;
+}
+
+.gc-apoiador-valor {
+    font-weight: bold;
+    color: #28a745;
+    font-size: 1.1em;
+}
+
+.gc-apoiador-data {
+    color: #666;
+    font-size: 0.9em;
+}
+
+.gc-ver-mais-apoiadores {
+    text-align: center;
+}
+
+.gc-navigation {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-top: 40px;
+}
+
+/* Responsivo */
+@media (max-width: 768px) {
+    .gc-campanha-header {
+        flex-direction: column;
+        text-align: center;
+    }
+    
+    .gc-progresso-stats {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+    
+    .gc-info-importante {
+        grid-template-columns: 1fr;
+    }
+    
+    .gc-valores-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    
+    .gc-apoiador-item {
+        grid-template-columns: 1fr;
+        text-align: center;
+    }
+    
+    .gc-navigation {
+        flex-direction: column;
+    }
+}
+
+@media (max-width: 480px) {
+    .gc-projeto-doar-container {
+        padding: 15px;
+    }
+    
+    .gc-campanha-header {
+        padding: 20px;
+    }
+    
+    .gc-progresso-campanha,
+    .gc-form-doacao,
+    .gc-apoiadores-recentes {
+        padding: 25px;
+    }
+    
+    .gc-valores-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+
+<script>
+// Variáveis globais
+let valorSelecionado = 0;
+
+// Definir valor da doação
+function gcDefinirValorDoacao(valor) {
+    valorSelecionado = valor;
+    document.getElementById('valor_doacao').value = valor.toFixed(2);
+    document.getElementById('gcValorPix').textContent = 'R$ ' + valor.toFixed(2).replace('.', ',');
+    
+    // Marcar botão selecionado
+    document.querySelectorAll('.gc-valor-sugerido').forEach(btn => btn.classList.remove('selected'));
+    event.target.classList.add('selected');
+    
+    // Verificar se pode ser anônimo
+    gcVerificarAnonimato(valor);
+    
+    // Mostrar instruções PIX se disponível
+    const infoPix = document.getElementById('gcInfoPix');
+    if (infoPix && valor > 0) {
+        infoPix.style.display = 'block';
+    }
+}
+
+// Mostrar campo personalizado
+function gcMostrarCampoPersonalizado() {
+    document.getElementById('valor_doacao').focus();
+    document.querySelectorAll('.gc-valor-sugerido').forEach(btn => btn.classList.remove('selected'));
+    event.target.classList.add('selected');
+}
+
+// Verificar se doação pode ser anônima
+function gcVerificarAnonimato(valor) {
+    // Esta função será implementada via AJAX para verificar limites
+    const grupo = document.getElementById('gc_anonimo_group');
+    const helpText = document.getElementById('gc_valor_help');
+    
+    if (valor <= 100) { // Exemplo de limite, será configurável
+        grupo.style.display = 'block';
+        helpText.textContent = '💡 Esta doação pode ser marcada como anônima';
+        helpText.style.color = '#28a745';
+    } else {
+        grupo.style.display = 'none';
+        document.getElementById('doacao_anonima').checked = false;
+        helpText.textContent = '💡 Doações acima de R$ 100 são sempre identificadas';
+        helpText.style.color = '#666';
+    }
+}
+
+// Copiar texto para clipboard
+function gcCopiarTexto(texto) {
+    navigator.clipboard.writeText(texto).then(function() {
+        // Feedback visual
+        event.target.style.background = '#d4edda';
+        event.target.style.color = '#155724';
+        setTimeout(() => {
+            event.target.style.background = '';
+            event.target.style.color = '';
+        }, 2000);
+    });
+}
+
+// Submissão do formulário
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.getElementById('gcFormDoacao');
+    if (form) {
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(this);
+            
+            // Mostrar loading
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const originalText = submitBtn.textContent;
+            submitBtn.textContent = '⏳ Processando...';
+            submitBtn.disabled = true;
+            
+            fetch('<?php echo admin_url('admin-ajax.php'); ?>', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('✅ Doação registrada com sucesso! Número: ' + data.data.numero);
+                    
+                    // Redirecionar para página de confirmação
+                    window.location.href = '<?php echo home_url('/projeto/' . $projeto->slug . '/lancamentos/'); ?>?numero=' + data.data.numero;
+                } else {
+                    alert('❌ Erro: ' + data.data);
+                }
+            })
+            .catch(error => {
+                alert('❌ Erro de conexão. Tente novamente.');
+            })
+            .finally(() => {
+                submitBtn.textContent = originalText;
+                submitBtn.disabled = false;
+            });
+        });
+    }
+    
+    // Atualizar valor PIX quando campo muda
+    const campoValor = document.getElementById('valor_doacao');
+    if (campoValor) {
+        campoValor.addEventListener('input', function() {
+            const valor = parseFloat(this.value) || 0;
+            document.getElementById('gcValorPix').textContent = 'R$ ' + valor.toFixed(2).replace('.', ',');
+            gcVerificarAnonimato(valor);
+            
+            if (valor > 0) {
+                document.getElementById('gcInfoPix').style.display = 'block';
+            }
+        });
+    }
+});
+</script>

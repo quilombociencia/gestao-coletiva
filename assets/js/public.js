@@ -24,8 +24,9 @@ jQuery(document).ready(function($) {
     // Handlers globais para botões do painel
     $(document).on('click', '.gc-btn-acao, .gc-btn-contribuir', function() {
         var tipo = $(this).data('tipo');
-        console.log('Public JS: Botão ação clicado:', tipo);
-        gc_abrir_modal_lancamento_simples(tipo);
+        var projetoId = $(this).data('projeto-id') || '';
+        console.log('Public JS: Botão ação clicado:', tipo, 'projeto:', projetoId);
+        gc_abrir_modal_lancamento_simples(tipo, projetoId);
     });
     
     $(document).on('click', '.gc-btn-ver-lancamento', function() {

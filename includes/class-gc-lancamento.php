@@ -11,9 +11,39 @@ class GC_Lancamento {
         
         $table_name = $wpdb->prefix . 'gc_lancamentos';
         
+        // Determinar projeto_id primeiro para verificar permissões
+        $projeto_id = isset($dados['projeto_id']) ? intval($dados['projeto_id']) : get_option('gc_projeto_padrao_id', 1);
+        $tipo = sanitize_text_field($dados['tipo']);
+        
+        // Verificar permissões no projeto
+        if ($tipo === 'despesa') {
+            // Despesas: apenas admins do site ou gestores/admins do projeto
+            if (!current_user_can('manage_options') && !GC_Projeto::user_can('create', $projeto_id)) {
+                return new WP_Error('permission_denied', 'Você não tem permissão para criar despesas neste projeto');
+            }
+        } else {
+            // Receitas: usuários logados ou membros do projeto
+            if (!is_user_logged_in()) {
+                return new WP_Error('permission_denied', 'Você precisa estar logado para criar receitas');
+            }
+            
+            // Verificar se pode criar receitas neste projeto
+            if (!current_user_can('manage_options') && !GC_Projeto::user_can('create', $projeto_id)) {
+                // Para o projeto padrão, aplicar filtro de compatibilidade
+                if (GC_Projeto::is_default_project($projeto_id)) {
+                    $pode_criar = apply_filters('gc_pode_criar_lancamento', true, get_current_user_id(), 'receita');
+                    if (!$pode_criar) {
+                        return new WP_Error('permission_denied', 'Você não tem permissão para criar receitas');
+                    }
+                } else {
+                    return new WP_Error('permission_denied', 'Você não tem permissão para criar receitas neste projeto');
+                }
+            }
+        }
+        
         $numero_unico = GC_Database::generate_unique_number();
         
-        $prazo_efetivacao = intval(GC_Database::get_setting('prazo_efetivacao_horas'));
+        $prazo_efetivacao = intval(GC_Database::get_setting_by_project('prazo_efetivacao_horas', $projeto_id));
         $data_expiracao = date('Y-m-d H:i:s', strtotime("+{$prazo_efetivacao} hours"));
         
         $recorrencia = isset($dados['recorrencia']) ? sanitize_text_field($dados['recorrencia']) : 'unica';
@@ -27,16 +57,16 @@ class GC_Lancamento {
         // Verificar se deve ser forçadamente público (receita acima do limite ou que excede limite mensal)
         $autor_id = get_current_user_id();
         $valor = floatval($dados['valor']);
-        $tipo = sanitize_text_field($dados['tipo']);
         $doacao_anonima = false;
         
         // Para receitas, verificar se pode ser anônima
         if ($tipo === 'receita') {
-            $doacao_anonima = isset($dados['doacao_anonima']) && $dados['doacao_anonima'] && gc_pode_doacao_anonima($valor, $autor_id);
+            $doacao_anonima = isset($dados['doacao_anonima']) && $dados['doacao_anonima'] && gc_pode_doacao_anonima($valor, $autor_id, $projeto_id);
         }
         
         $lancamento = array(
             'numero_unico' => $numero_unico,
+            'projeto_id' => $projeto_id,
             'tipo' => $tipo,
             'descricao_curta' => sanitize_text_field($dados['descricao_curta']),
             'descricao_detalhada' => sanitize_textarea_field($dados['descricao_detalhada']),
@@ -132,6 +162,17 @@ class GC_Lancamento {
         if (isset($filtros['autor_id'])) {
             $where[] = 'autor_id = %d';
             $params[] = $filtros['autor_id'];
+        }
+        
+        // Filtro por projeto (padrão: projeto padrão para compatibilidade)
+        if (isset($filtros['projeto_id'])) {
+            $where[] = 'projeto_id = %d';
+            $params[] = $filtros['projeto_id'];
+        } elseif (!isset($filtros['todos_projetos']) || !$filtros['todos_projetos']) {
+            // Por padrão, mostrar apenas do projeto padrão (compatibilidade)
+            $projeto_padrao = get_option('gc_projeto_padrao_id', 1);
+            $where[] = 'projeto_id = %d';
+            $params[] = $projeto_padrao;
         }
         
         if (isset($filtros['recorrencia_ativa'])) {
@@ -358,7 +399,7 @@ class GC_Lancamento {
         return true;
     }
     
-    public static function calcular_saldo_periodo($data_inicio, $data_fim, $incluir_previstos = false) {
+    public static function calcular_saldo_periodo($data_inicio, $data_fim, $incluir_previstos = false, $projeto_id = null) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_lancamentos';
@@ -372,22 +413,32 @@ class GC_Lancamento {
         
         $estados_str = "'" . implode("','", $estados) . "'";
         
+        // Adicionar filtro por projeto se especificado, senão usa projeto padrão
+        $projeto_filter = '';
+        $projeto_params = [];
+        if ($projeto_id !== null) {
+            $projeto_filter = ' AND projeto_id = %d';
+            $projeto_params = [$projeto_id];
+        } else {
+            $projeto_padrao = get_option('gc_projeto_padrao_id', 1);
+            $projeto_filter = ' AND projeto_id = %d';
+            $projeto_params = [$projeto_padrao];
+        }
+        
         $receitas = $wpdb->get_var($wpdb->prepare(
             "SELECT COALESCE(SUM(valor), 0) FROM $table_name 
              WHERE tipo = 'receita' 
              AND estado IN ($estados_str)
-             AND data_criacao BETWEEN %s AND %s",
-            $data_inicio,
-            $data_fim
+             AND data_criacao BETWEEN %s AND %s" . $projeto_filter,
+            array_merge([$data_inicio, $data_fim], $projeto_params)
         ));
         
         $despesas = $wpdb->get_var($wpdb->prepare(
             "SELECT COALESCE(SUM(valor), 0) FROM $table_name 
              WHERE tipo = 'despesa' 
              AND estado IN ($estados_str)
-             AND data_criacao BETWEEN %s AND %s",
-            $data_inicio,
-            $data_fim
+             AND data_criacao BETWEEN %s AND %s" . $projeto_filter,
+            array_merge([$data_inicio, $data_fim], $projeto_params)
         ));
         
         return array(

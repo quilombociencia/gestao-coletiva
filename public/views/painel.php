@@ -7,12 +7,16 @@ $mes_atual = date('Y-m');
 $data_inicio = $mes_atual . '-01 00:00:00';
 $data_fim = date('Y-m-t 23:59:59');
 
-$balanco_mes = GC_Lancamento::calcular_saldo_periodo($data_inicio, $data_fim, true);
-$saldo_atual = GC_Lancamento::calcular_saldo_periodo('2000-01-01', date('Y-m-d 23:59:59'));
+// Obter projeto padrão ou global
+$projeto_id = get_option('gc_projeto_padrao_id', 1);
+$projeto_padrao = GC_Projeto::get_by_id($projeto_id);
 
-// Dados PIX para o JavaScript
-$chave_pix = GC_Database::get_setting('chave_pix');
-$nome_beneficiario_pix = GC_Database::get_setting('nome_beneficiario_pix');
+$balanco_mes = GC_Lancamento::calcular_saldo_periodo($data_inicio, $data_fim, true, $projeto_id);
+$saldo_atual = GC_Lancamento::calcular_saldo_periodo('2000-01-01', date('Y-m-d 23:59:59'), false, $projeto_id);
+
+// Dados PIX para o projeto padrão
+$chave_pix = GC_Database::get_setting_by_project('chave_pix', $projeto_id);
+$nome_beneficiario_pix = GC_Database::get_setting_by_project('nome_beneficiario_pix', $projeto_id);
 ?>
 
 <div id="gc-painel-publico" class="gc-container">
@@ -71,7 +75,7 @@ $nome_beneficiario_pix = GC_Database::get_setting('nome_beneficiario_pix');
                 <div class="gc-acao-icon">💰</div>
                 <h4><?php _e('Incluir Fundos', 'gestao-coletiva'); ?></h4>
                 <p><?php _e('Registre sua doação pontual ou recorrente via PIX', 'gestao-coletiva'); ?></p>
-                <button type="button" class="gc-btn gc-btn-outline gc-btn-acao" data-tipo="receita">
+                <button type="button" class="gc-btn gc-btn-outline gc-btn-acao" data-tipo="receita" data-projeto-id="<?php echo $projeto_id; ?>">
                     <?php _e('Doar Agora', 'gestao-coletiva'); ?>
                 </button>
             </div>
@@ -81,7 +85,7 @@ $nome_beneficiario_pix = GC_Database::get_setting('nome_beneficiario_pix');
                 <div class="gc-acao-icon">📝</div>
                 <h4><?php _e('Incluir Despesa', 'gestao-coletiva'); ?></h4>
                 <p><?php _e('Registre gastos do projeto com comprovantes', 'gestao-coletiva'); ?></p>
-                <button type="button" class="gc-btn gc-btn-outline gc-btn-acao" data-tipo="despesa">
+                <button type="button" class="gc-btn gc-btn-outline gc-btn-acao" data-tipo="despesa" data-projeto-id="<?php echo $projeto_id; ?>">
                     <?php _e('Registrar Gasto', 'gestao-coletiva'); ?>
                 </button>
             </div>
@@ -100,7 +104,7 @@ $nome_beneficiario_pix = GC_Database::get_setting('nome_beneficiario_pix');
                 <div class="gc-acao-icon">📊</div>
                 <h4><?php _e('Livro Caixa', 'gestao-coletiva'); ?></h4>
                 <p><?php _e('Veja a transparência total das finanças', 'gestao-coletiva'); ?></p>
-                <a href="#" class="gc-btn gc-btn-outline gc-ver-livro-caixa">
+                <a href="<?php echo home_url('/projeto/' . ($projeto_padrao ? $projeto_padrao->slug : 'padrao') . '/livro-caixa/'); ?>" class="gc-btn gc-btn-outline gc-ver-livro-caixa">
                     <?php _e('Ver Livro-Caixa', 'gestao-coletiva'); ?>
                 </a>
             </div>
@@ -115,14 +119,15 @@ $nome_beneficiario_pix = GC_Database::get_setting('nome_beneficiario_pix');
             
             <div class="gc-stats-grid">
                 <div class="gc-stat">
-                    <span class="gc-stat-numero"><?php echo count(GC_Lancamento::listar(array('estado' => 'efetivado'))); ?></span>
+                    <span class="gc-stat-numero"><?php echo count(GC_Lancamento::listar(array('estado' => 'efetivado', 'projeto_id' => $projeto_id))); ?></span>
                     <span class="gc-stat-label"><?php _e('Lançamentos Confirmados', 'gestao-coletiva'); ?></span>
                 </div>
                 <div class="gc-stat">
                     <span class="gc-stat-numero"><?php 
                         $recorrentes_ativas = GC_Lancamento::listar(array(
                             'recorrencia_ativa' => 1,
-                            'tipo' => 'receita'
+                            'tipo' => 'receita',
+                            'projeto_id' => $projeto_id
                         ));
                         // Filtrar apenas doações recorrentes ativas (não pontuais)
                         $count = 0;
@@ -182,8 +187,8 @@ jQuery(document).ready(function($) {
     $('.gc-ver-livro-caixa').on('click', function(e) {
         e.preventDefault();
         console.log('Link livro-caixa clicado');
-        // Redirecionar para página que usa o shortcode [gc_livro_caixa]
-        window.location.href = '<?php echo home_url("livro-caixa"); ?>';
+        // Redirecionar para livro-caixa do projeto padrão
+        window.location.href = '<?php echo home_url("/projeto/" . ($projeto_padrao ? $projeto_padrao->slug : "padrao") . "/livro-caixa/"); ?>';
     });
     
     // Verificar se o sistema de modal global está disponível

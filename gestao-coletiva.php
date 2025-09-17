@@ -3,7 +3,7 @@
  * Plugin Name: Gestão Coletiva
  * Plugin URI: https://github.com/quilombociencia/gestao-coletiva
  * Description: Plugin para gestão coletiva de recursos do projeto, permite a arrecadação, gestão e prestação de contas em tempo real.
- * Version: 1.2.0-beta
+ * Version: 2.0.0-beta
  * Author: Quilombo Ciência
  * License: GPL/GNU 3.0
  * Text Domain: gestao-coletiva
@@ -18,7 +18,7 @@ if (!defined('ABSPATH')) {
 // Define constants
 define('GC_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('GC_PLUGIN_PATH', plugin_dir_path(__FILE__));
-define('GC_VERSION', '1.2.0-beta');
+define('GC_VERSION', '2.0.0-beta');
 
 // Main plugin class
 class GestaoColetiva {
@@ -104,9 +104,14 @@ class GestaoColetiva {
         // Load classes individually, don't fail if one is missing
         $class_files = array(
             'includes/class-gc-database.php',
+            'includes/class-gc-projeto.php',
             'includes/class-gc-lancamento.php',
             'includes/class-gc-contestacao.php',
-            'includes/class-gc-relatorio.php'
+            'includes/class-gc-relatorio.php',
+            'includes/class-gc-api.php',
+            'includes/class-gc-webhooks.php',
+            'includes/class-gc-moodle-integration.php',
+            'includes/class-gc-kanboard-integration.php'
         );
         
         $loaded_classes = array();
@@ -145,6 +150,37 @@ class GestaoColetiva {
                 error_log('Gestão Coletiva: Erro fatal ao carregar GC_Admin: ' . $e->getMessage());
             }
         }
+        
+        // Initialize integrations
+        $this->init_integrations();
+    }
+    
+    /**
+     * Inicializar integrações com sistemas externos
+     */
+    private function init_integrations() {
+        try {
+            // Inicializar webhooks
+            if (class_exists('GC_Webhooks')) {
+                GC_Webhooks::init();
+                error_log('Gestão Coletiva: Sistema de webhooks inicializado');
+            }
+            
+            // Inicializar integração com Moodle
+            if (class_exists('GC_Moodle_Integration')) {
+                new GC_Moodle_Integration();
+                error_log('Gestão Coletiva: Integração Moodle inicializada');
+            }
+            
+            // Inicializar integração com Kanboard
+            if (class_exists('GC_Kanboard_Integration')) {
+                new GC_Kanboard_Integration();
+                error_log('Gestão Coletiva: Integração Kanboard inicializada');
+            }
+            
+        } catch (Exception $e) {
+            error_log('Gestão Coletiva: Erro ao inicializar integrações: ' . $e->getMessage());
+        }
     }
     
     private function setup_hooks() {
@@ -154,6 +190,11 @@ class GestaoColetiva {
         
         // Register shortcodes
         add_action('init', array($this, 'register_shortcodes'));
+        
+        // Setup rewrite rules for multi-projects URLs
+        add_action('init', array($this, 'setup_rewrite_rules'));
+        add_filter('query_vars', array($this, 'add_query_vars'));
+        add_action('template_redirect', array($this, 'handle_project_urls'));
     }
     
     public function activate() {
@@ -185,6 +226,8 @@ class GestaoColetiva {
                 throw new Exception('Classe GC_Database não encontrada');
             }
             
+            // Configurar regras de rewrite
+            $this->setup_rewrite_rules();
             flush_rewrite_rules();
             
         } catch (Exception $e) {
@@ -228,7 +271,18 @@ class GestaoColetiva {
     }
     
     public function enqueue_admin_scripts($hook) {
-        if (strpos($hook, 'gestao-coletiva') === false) {
+        // Carregar scripts em todas as páginas do plugin
+        $plugin_pages = array('gestao-coletiva', 'gc-coletivo', 'gc-projetos', 'gc-lancamentos', 'gc-contestacoes', 'gc-relatorios', 'gc-configuracoes', 'gc-moodle', 'gc-kanboard', 'gc-trilhas');
+        
+        $is_plugin_page = false;
+        foreach ($plugin_pages as $page) {
+            if (strpos($hook, $page) !== false) {
+                $is_plugin_page = true;
+                break;
+            }
+        }
+        
+        if (!$is_plugin_page) {
             return;
         }
         
@@ -256,6 +310,12 @@ class GestaoColetiva {
         add_shortcode('gc_lancamentos', array($this, 'lancamentos_shortcode'));
         add_shortcode('gc_livro_caixa', array($this, 'livro_caixa_shortcode'));
         add_shortcode('gc_verificar_certificado', array($this, 'verificar_certificado_shortcode'));
+        
+        // Novos shortcodes multi-projetos v2.0.0
+        add_shortcode('gc_projetos_lista', array($this, 'projetos_lista_shortcode'));
+        add_shortcode('gc_projeto_painel', array($this, 'projeto_painel_shortcode'));
+        add_shortcode('gc_projeto_lancamentos', array($this, 'projeto_lancamentos_shortcode'));
+        add_shortcode('gc_projeto_livro_caixa', array($this, 'projeto_livro_caixa_shortcode'));
     }
     
     public function painel_shortcode($atts) {
@@ -316,6 +376,493 @@ class GestaoColetiva {
             return ob_get_clean();
         }
         return '<p>' . __('Erro: arquivo de template não encontrado.', 'gestao-coletiva') . '</p>';
+    }
+    
+    // ==================== NOVOS SHORTCODES MULTI-PROJETOS v2.0.0 ====================
+    
+    /**
+     * Shortcode para listar todos os projetos públicos
+     * Uso: [gc_projetos_lista tipo="cards" mostrar="6"]
+     */
+    public function projetos_lista_shortcode($atts) {
+        $atts = shortcode_atts([
+            'tipo' => 'cards', // cards, lista, grid
+            'mostrar' => '12',
+            'status' => 'ativo',
+            'categoria' => ''
+        ], $atts, 'gc_projetos_lista');
+        
+        // Garantir que as classes necessárias estejam carregadas
+        if (!class_exists('GC_Projeto')) {
+            $this->load_dependencies();
+        }
+        
+        $file = GC_PLUGIN_PATH . 'public/views/projetos-lista.php';
+        if (file_exists($file)) {
+            ob_start();
+            include $file;
+            return ob_get_clean();
+        }
+        return '<p>' . __('Erro: arquivo de template não encontrado.', 'gestao-coletiva') . '</p>';
+    }
+    
+    /**
+     * Shortcode para painel específico de um projeto
+     * Uso: [gc_projeto_painel projeto="nome-projeto"] ou [gc_projeto_painel id="1"]
+     */
+    public function projeto_painel_shortcode($atts) {
+        $atts = shortcode_atts([
+            'projeto' => '',
+            'id' => '',
+            'mostrar_meta' => 'true'
+        ], $atts, 'gc_projeto_painel');
+        
+        // Garantir que as classes necessárias estejam carregadas
+        if (!class_exists('GC_Projeto')) {
+            $this->load_dependencies();
+        }
+        
+        // Determinar projeto
+        $projeto = null;
+        if (!empty($atts['id'])) {
+            $projeto = GC_Projeto::get_by_id(intval($atts['id']));
+        } elseif (!empty($atts['projeto'])) {
+            $projeto = GC_Projeto::get_by_slug($atts['projeto']);
+        }
+        
+        if (!$projeto) {
+            return '<p>' . __('Projeto não encontrado.', 'gestao-coletiva') . '</p>';
+        }
+        
+        $file = GC_PLUGIN_PATH . 'public/views/projeto-painel.php';
+        if (file_exists($file)) {
+            ob_start();
+            include $file;
+            return ob_get_clean();
+        }
+        return '<p>' . __('Erro: arquivo de template não encontrado.', 'gestao-coletiva') . '</p>';
+    }
+    
+    /**
+     * Shortcode para lançamentos específicos de um projeto
+     * Uso: [gc_projeto_lancamentos projeto="nome-projeto"]
+     */
+    public function projeto_lancamentos_shortcode($atts) {
+        $atts = shortcode_atts([
+            'projeto' => '',
+            'id' => ''
+        ], $atts, 'gc_projeto_lancamentos');
+        
+        // Garantir que as classes necessárias estejam carregadas
+        if (!class_exists('GC_Projeto')) {
+            $this->load_dependencies();
+        }
+        
+        // Determinar projeto
+        $projeto = null;
+        if (!empty($atts['id'])) {
+            $projeto = GC_Projeto::get_by_id(intval($atts['id']));
+        } elseif (!empty($atts['projeto'])) {
+            $projeto = GC_Projeto::get_by_slug($atts['projeto']);
+        }
+        
+        if (!$projeto) {
+            return '<p>' . __('Projeto não encontrado.', 'gestao-coletiva') . '</p>';
+        }
+        
+        $file = GC_PLUGIN_PATH . 'public/views/projeto-lancamentos.php';
+        if (file_exists($file)) {
+            ob_start();
+            include $file;
+            return ob_get_clean();
+        }
+        return '<p>' . __('Erro: arquivo de template não encontrado.', 'gestao-coletiva') . '</p>';
+    }
+    
+    /**
+     * Shortcode para livro-caixa específico de um projeto
+     * Uso: [gc_projeto_livro_caixa projeto="nome-projeto"]
+     */
+    public function projeto_livro_caixa_shortcode($atts) {
+        $atts = shortcode_atts([
+            'projeto' => '',
+            'id' => ''
+        ], $atts, 'gc_projeto_livro_caixa');
+        
+        // Garantir que as classes necessárias estejam carregadas
+        if (!class_exists('GC_Projeto')) {
+            $this->load_dependencies();
+        }
+        
+        // Determinar projeto
+        $projeto = null;
+        if (!empty($atts['id'])) {
+            $projeto = GC_Projeto::get_by_id(intval($atts['id']));
+        } elseif (!empty($atts['projeto'])) {
+            $projeto = GC_Projeto::get_by_slug($atts['projeto']);
+        }
+        
+        if (!$projeto) {
+            return '<p>' . __('Projeto não encontrado.', 'gestao-coletiva') . '</p>';
+        }
+        
+        $file = GC_PLUGIN_PATH . 'public/views/projeto-livro-caixa.php';
+        if (file_exists($file)) {
+            ob_start();
+            include $file;
+            return ob_get_clean();
+        }
+        return '<p>' . __('Erro: arquivo de template não encontrado.', 'gestao-coletiva') . '</p>';
+    }
+    
+    // ==================== SISTEMA DE URLs AMIGÁVEIS v2.0.0 ====================
+    
+    /**
+     * Configurar regras de rewrite para URLs de projetos
+     */
+    public function setup_rewrite_rules() {
+        // URLs para projetos individuais
+        add_rewrite_rule(
+            '^projetos/?$',
+            'index.php?gc_page=projetos_lista',
+            'top'
+        );
+        
+        add_rewrite_rule(
+            '^projeto/([^/]+)/?$',
+            'index.php?gc_page=projeto_painel&gc_projeto_slug=$matches[1]',
+            'top'
+        );
+        
+        add_rewrite_rule(
+            '^projeto/([^/]+)/livro-caixa/?$',
+            'index.php?gc_page=projeto_livro_caixa&gc_projeto_slug=$matches[1]',
+            'top'
+        );
+        
+        add_rewrite_rule(
+            '^projeto/([^/]+)/lancamentos/?$',
+            'index.php?gc_page=projeto_lancamentos&gc_projeto_slug=$matches[1]',
+            'top'
+        );
+        
+        add_rewrite_rule(
+            '^projeto/([^/]+)/doar/?$',
+            'index.php?gc_page=projeto_doar&gc_projeto_slug=$matches[1]',
+            'top'
+        );
+        
+        // Verificar se as regras precisam ser atualizadas
+        $rules = get_option('rewrite_rules');
+        if (!isset($rules['^projetos/?$'])) {
+            flush_rewrite_rules();
+        }
+    }
+    
+    /**
+     * Adicionar variáveis de query personalizadas
+     */
+    public function add_query_vars($vars) {
+        $vars[] = 'gc_page';
+        $vars[] = 'gc_projeto_slug';
+        $vars[] = 'gc_projeto_id';
+        return $vars;
+    }
+    
+    /**
+     * Manipular URLs de projetos e renderizar conteúdo apropriado
+     */
+    public function handle_project_urls() {
+        $gc_page = get_query_var('gc_page');
+        
+        if (!$gc_page) {
+            return;
+        }
+        
+        // Garantir que as classes necessárias estejam carregadas
+        if (!class_exists('GC_Projeto')) {
+            $this->load_dependencies();
+        }
+        
+        // Determinar página e renderizar
+        switch ($gc_page) {
+            case 'projetos_lista':
+                $this->render_projetos_lista_page();
+                break;
+                
+            case 'projeto_painel':
+                $this->render_projeto_painel_page();
+                break;
+                
+            case 'projeto_livro_caixa':
+                $this->render_projeto_livro_caixa_page();
+                break;
+                
+            case 'projeto_lancamentos':
+                $this->render_projeto_lancamentos_page();
+                break;
+                
+            case 'projeto_doar':
+                $this->render_projeto_doar_page();
+                break;
+        }
+    }
+    
+    /**
+     * Renderizar página de lista de projetos
+     */
+    private function render_projetos_lista_page() {
+        // Definir título da página
+        add_filter('document_title_parts', function($title_parts) {
+            $title_parts['title'] = __('Projetos', 'gestao-coletiva');
+            return $title_parts;
+        });
+        
+        // Renderizar template
+        $this->render_project_template('projetos-lista', [
+            'projetos' => GC_Projeto::get_all(['visibilidade' => 'publico']),
+            'page_title' => __('Todos os Projetos', 'gestao-coletiva')
+        ]);
+    }
+    
+    /**
+     * Renderizar página de painel do projeto
+     */
+    private function render_projeto_painel_page() {
+        $projeto_slug = get_query_var('gc_projeto_slug');
+        $projeto = GC_Projeto::get_by_slug($projeto_slug);
+        
+        if (!$projeto) {
+            $this->render_404_page(__('Projeto não encontrado', 'gestao-coletiva'));
+            return;
+        }
+        
+        // Definir título da página
+        add_filter('document_title_parts', function($title_parts) use ($projeto) {
+            $title_parts['title'] = $projeto->nome;
+            return $title_parts;
+        });
+        
+        // Renderizar template
+        $this->render_project_template('projeto-painel', [
+            'projeto' => $projeto,
+            'resumo' => GC_Projeto::get_financial_summary($projeto->id)
+        ]);
+    }
+    
+    /**
+     * Renderizar página de livro-caixa do projeto
+     */
+    private function render_projeto_livro_caixa_page() {
+        $projeto_slug = get_query_var('gc_projeto_slug');
+        $projeto = GC_Projeto::get_by_slug($projeto_slug);
+        
+        if (!$projeto) {
+            $this->render_404_page(__('Projeto não encontrado', 'gestao-coletiva'));
+            return;
+        }
+        
+        add_filter('document_title_parts', function($title_parts) use ($projeto) {
+            $title_parts['title'] = $projeto->nome . ' - ' . __('Livro-Caixa', 'gestao-coletiva');
+            return $title_parts;
+        });
+        
+        $this->render_project_template('projeto-livro-caixa', [
+            'projeto' => $projeto
+        ]);
+    }
+    
+    /**
+     * Renderizar página de lançamentos do projeto
+     */
+    private function render_projeto_lancamentos_page() {
+        $projeto_slug = get_query_var('gc_projeto_slug');
+        $projeto = GC_Projeto::get_by_slug($projeto_slug);
+        
+        if (!$projeto) {
+            $this->render_404_page(__('Projeto não encontrado', 'gestao-coletiva'));
+            return;
+        }
+        
+        add_filter('document_title_parts', function($title_parts) use ($projeto) {
+            $title_parts['title'] = $projeto->nome . ' - ' . __('Lançamentos', 'gestao-coletiva');
+            return $title_parts;
+        });
+        
+        $this->render_project_template('projeto-lancamentos', [
+            'projeto' => $projeto
+        ]);
+    }
+    
+    /**
+     * Renderizar página de doação do projeto
+     */
+    private function render_projeto_doar_page() {
+        $projeto_slug = get_query_var('gc_projeto_slug');
+        $projeto = GC_Projeto::get_by_slug($projeto_slug);
+        
+        if (!$projeto) {
+            $this->render_404_page(__('Projeto não encontrado', 'gestao-coletiva'));
+            return;
+        }
+        
+        add_filter('document_title_parts', function($title_parts) use ($projeto) {
+            $title_parts['title'] = __('Doar para', 'gestao-coletiva') . ' ' . $projeto->nome;
+            return $title_parts;
+        });
+        
+        $this->render_project_template('projeto-doar', [
+            'projeto' => $projeto
+        ]);
+    }
+    
+    /**
+     * Renderizar template de projeto com layout do tema
+     */
+    private function render_project_template($template_name, $vars = []) {
+        // Extrair variáveis para o escopo do template
+        extract($vars);
+        
+        // Definir que estamos numa página especial
+        global $wp_query;
+        $wp_query->is_404 = false;
+        $wp_query->is_singular = true;
+        $wp_query->is_page = true;
+        
+        // Obter header do tema
+        get_header();
+        
+        // Container principal
+        echo '<div class="gc-project-page-container">';
+        echo '<div class="gc-container">';
+        
+        // Incluir template específico
+        $template_file = GC_PLUGIN_PATH . 'public/views/' . $template_name . '.php';
+        if (file_exists($template_file)) {
+            include $template_file;
+        } else {
+            echo '<h1>' . __('Erro', 'gestao-coletiva') . '</h1>';
+            echo '<p>' . __('Template não encontrado.', 'gestao-coletiva') . '</p>';
+        }
+        
+        echo '</div>';
+        echo '</div>';
+        
+        // CSS básico para integração com tema
+        $this->output_project_page_styles();
+        
+        // Obter footer do tema
+        get_footer();
+        
+        exit;
+    }
+    
+    /**
+     * Renderizar página 404 personalizada
+     */
+    private function render_404_page($message = '') {
+        global $wp_query;
+        $wp_query->set_404();
+        status_header(404);
+        
+        get_header();
+        
+        echo '<div class="gc-project-page-container">';
+        echo '<div class="gc-container">';
+        echo '<h1>' . __('Página não encontrada', 'gestao-coletiva') . '</h1>';
+        if ($message) {
+            echo '<p>' . esc_html($message) . '</p>';
+        }
+        echo '<p><a href="' . home_url() . '">' . __('Voltar ao início', 'gestao-coletiva') . '</a></p>';
+        echo '</div>';
+        echo '</div>';
+        
+        $this->output_project_page_styles();
+        
+        get_footer();
+        exit;
+    }
+    
+    /**
+     * CSS básico para integração com temas
+     */
+    private function output_project_page_styles() {
+        ?>
+        <style>
+        .gc-project-page-container {
+            padding: 40px 0;
+            min-height: 400px;
+        }
+        
+        .gc-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
+        }
+        
+        .gc-project-page-container h1 {
+            margin-bottom: 20px;
+            color: #333;
+        }
+        
+        .gc-project-page-container p {
+            line-height: 1.6;
+            margin-bottom: 15px;
+        }
+        
+        /* Breadcrumb simples */
+        .gc-breadcrumb {
+            margin-bottom: 30px;
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .gc-breadcrumb a {
+            color: #0073aa;
+            text-decoration: none;
+        }
+        
+        .gc-breadcrumb a:hover {
+            text-decoration: underline;
+        }
+        
+        .gc-breadcrumb .separator {
+            margin: 0 8px;
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .gc-project-page-container {
+                padding: 20px 0;
+            }
+            
+            .gc-container {
+                padding: 0 15px;
+            }
+        }
+        </style>
+        <?php
+    }
+    
+    /**
+     * Gerar breadcrumb para páginas de projeto
+     */
+    private function render_breadcrumb($projeto = null, $page_name = '') {
+        $breadcrumb = [];
+        $breadcrumb[] = '<a href="' . home_url() . '">' . __('Início', 'gestao-coletiva') . '</a>';
+        $breadcrumb[] = '<a href="' . home_url('/projetos/') . '">' . __('Projetos', 'gestao-coletiva') . '</a>';
+        
+        if ($projeto) {
+            $breadcrumb[] = '<a href="' . home_url('/projeto/' . $projeto->slug . '/') . '">' . esc_html($projeto->nome) . '</a>';
+        }
+        
+        if ($page_name) {
+            $breadcrumb[] = '<span class="current">' . esc_html($page_name) . '</span>';
+        }
+        
+        echo '<nav class="gc-breadcrumb">';
+        echo implode(' <span class="separator">›</span> ', $breadcrumb);
+        echo '</nav>';
     }
 }
 
@@ -386,12 +933,16 @@ function gc_deve_mostrar_autoria_publica($lancamento) {
     return true;
 }
 
-function gc_pode_doacao_anonima($valor_proposto, $autor_id = null) {
+function gc_pode_doacao_anonima($valor_proposto, $autor_id = null, $projeto_id = null) {
     if (!$autor_id) {
         $autor_id = get_current_user_id();
     }
     
-    $valor_maximo_anonimo = GC_Database::get_setting('valor_maximo_doacao_anonima');
+    if ($projeto_id === null) {
+        $projeto_id = get_option('gc_projeto_padrao_id', 1);
+    }
+    
+    $valor_maximo_anonimo = GC_Database::get_setting_by_project('valor_maximo_doacao_anonima', $projeto_id);
     
     // Se não há limite configurado, todas as doações podem ser anônimas
     if (empty($valor_maximo_anonimo)) {
@@ -416,11 +967,13 @@ function gc_pode_doacao_anonima($valor_proposto, $autor_id = null) {
         "SELECT COALESCE(SUM(valor), 0) 
          FROM $table_name 
          WHERE autor_id = %d 
+         AND projeto_id = %d
          AND tipo = 'receita' 
          AND valor <= %f
          AND data_criacao BETWEEN %s AND %s
          AND estado != 'cancelado'",
         $autor_id,
+        $projeto_id,
         $limite,
         $inicio_mes,
         $fim_mes
@@ -430,12 +983,16 @@ function gc_pode_doacao_anonima($valor_proposto, $autor_id = null) {
     return ($total_anonimo_mes + $valor_proposto) <= $limite;
 }
 
-function gc_obter_total_doacoes_anonimas_mes($autor_id = null) {
+function gc_obter_total_doacoes_anonimas_mes($autor_id = null, $projeto_id = null) {
     if (!$autor_id) {
         $autor_id = get_current_user_id();
     }
     
-    $valor_maximo_anonimo = GC_Database::get_setting('valor_maximo_doacao_anonima');
+    if ($projeto_id === null) {
+        $projeto_id = get_option('gc_projeto_padrao_id', 1);
+    }
+    
+    $valor_maximo_anonimo = GC_Database::get_setting_by_project('valor_maximo_doacao_anonima', $projeto_id);
     
     if (empty($valor_maximo_anonimo)) {
         return 0;
@@ -452,11 +1009,13 @@ function gc_obter_total_doacoes_anonimas_mes($autor_id = null) {
         "SELECT COALESCE(SUM(valor), 0) 
          FROM $table_name 
          WHERE autor_id = %d 
+         AND projeto_id = %d
          AND tipo = 'receita' 
          AND valor <= %f
          AND data_criacao BETWEEN %s AND %s
          AND estado != 'cancelado'",
         $autor_id,
+        $projeto_id,
         $limite,
         $inicio_mes,
         $fim_mes

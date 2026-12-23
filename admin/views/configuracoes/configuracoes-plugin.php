@@ -394,7 +394,7 @@ $configuracoes = array(
         </tr>
         <tr>
             <th scope="row"><?php _e('Próximo Processamento:', 'gestao-coletiva'); ?></th>
-            <td><?php echo wp_next_scheduled('gc_processar_vencimentos') ? date('d/m/Y H:i:s', wp_next_scheduled('gc_processar_vencimentos')) : __('Não agendado', 'gestao-coletiva'); ?></td>
+            <td><?php echo wp_next_scheduled('gc_processar_vencimentos') ? wp_date('d/m/Y H:i', wp_next_scheduled('gc_processar_vencimentos')) : __('Não agendado', 'gestao-coletiva'); ?></td>
         </tr>
         <tr>
             <th scope="row"><?php _e('Status do Cron:', 'gestao-coletiva'); ?></th>
@@ -454,14 +454,14 @@ $configuracoes = array(
                 <fieldset>
                     <label>
                         <input type="checkbox" id="confirmar-limpeza-total"> 
-                        <?php _e('Confirmo que quero apagar TODOS os dados (lançamentos, contestações, relatórios)', 'gestao-coletiva'); ?>
+                        <?php _e('Confirmo que quero apagar TODOS os dados (lançamentos, contestações, relatórios e configurações)', 'gestao-coletiva'); ?>
                     </label>
                     <br><br>
                     <button type="button" id="btn-limpar-tudo" class="button button-secondary" disabled>
                         <?php _e('🗑️ Apagar Todos os Dados', 'gestao-coletiva'); ?>
                     </button>
                     <p class="description" style="color: #d63638;">
-                        <?php _e('REMOVE COMPLETAMENTE todas as tabelas e dados do plugin. Esta ação NÃO PODE ser desfeita!', 'gestao-coletiva'); ?>
+                        <?php _e('Apaga lançamentos, histórico de edições, contestações, a lista de relatórios e todas as configurações, inclusive as de cada projeto. Os projetos e os membros são mantidos. Esta ação NÃO PODE ser desfeita!', 'gestao-coletiva'); ?>
                     </p>
                 </fieldset>
             </td>
@@ -558,31 +558,5 @@ jQuery(document).ready(function($) {
         });
     });
     
-    // Processar vencimentos manualmente
-    $('#btn-processar-vencimentos').on('click', function() {
-        var button = $(this);
-        button.prop('disabled', true).text('<?php _e("Processando...", "gestao-coletiva"); ?>');
-        
-        $.ajax({
-            url: ajaxurl,
-            type: 'POST',
-            data: {
-                action: 'gc_processar_vencimentos_manual',
-                nonce: '<?php echo wp_create_nonce("gc_nonce"); ?>'
-            },
-            success: function(response) {
-                if (response.success) {
-                    alert(response.data);
-                } else {
-                    alert('<?php _e("Erro:", "gestao-coletiva"); ?> ' + response.data);
-                }
-                button.prop('disabled', false).text('<?php _e("Processar Vencimentos Agora", "gestao-coletiva"); ?>');
-            },
-            error: function() {
-                alert('<?php _e("Erro ao processar solicitação", "gestao-coletiva"); ?>');
-                button.prop('disabled', false).text('<?php _e("Processar Vencimentos Agora", "gestao-coletiva"); ?>');
-            }
-        });
-    });
 });
 </script>

@@ -9,10 +9,14 @@ $lancamento_id = isset($_GET['lancamento_id']) ? intval($_GET['lancamento_id']) 
 
 // Se filtrar por lançamento específico
 $filtros = array();
-if ($lancamento_id) {
-    $filtros['lancamento_id'] = $lancamento_id;
-}
 $fundo_id = GC_Permissao::fundo_do_pedido($_GET);
+$lancamento = $lancamento_id ? GC_Lancamento::obter($lancamento_id) : null;
+if ($lancamento && GC_Permissao::pode('ver', $lancamento->projeto_id)) {
+    $filtros['lancamento_id'] = $lancamento_id;
+    $fundo_id = (int) $lancamento->projeto_id;
+} else {
+    $lancamento_id = 0;
+}
 $filtros['projeto_id'] = $fundo_id;
 
 $contestacoes = GC_Contestacao::listar($filtros);
@@ -25,7 +29,6 @@ $disputas_finalizadas = GC_Contestacao::obter_disputas_finalizadas($fundo_id);
         <?php _e('Contestações', 'gestao-coletiva'); ?>
         <?php if ($lancamento_id): ?>
             <?php 
-            $lancamento = GC_Lancamento::obter($lancamento_id);
             if ($lancamento): 
             ?>
                 - Lançamento #<?php echo esc_html($lancamento->numero_unico); ?>
@@ -67,7 +70,7 @@ $disputas_finalizadas = GC_Contestacao::obter_disputas_finalizadas($fundo_id);
                 <td><?php echo esc_html(wp_trim_words($contestacao->descricao, 10)); ?></td>
                 <td>
                     <span class="gc-badge gc-contestacao-<?php echo $contestacao->estado; ?>">
-                        <?php echo esc_html(ucfirst(str_replace('_', ' ', $contestacao->estado))); ?>
+                        <?php echo esc_html(gc_estado_para_texto($contestacao->estado)); ?>
                     </span>
                 </td>
                 <td><?php echo $autor ? esc_html($autor->display_name) : __('Usuário removido', 'gestao-coletiva'); ?></td>
@@ -130,9 +133,11 @@ $disputas_finalizadas = GC_Contestacao::obter_disputas_finalizadas($fundo_id);
                 <td><?php echo esc_html(wp_trim_words($disputa->descricao, 15)); ?></td>
                 <td><?php echo date('d/m/Y H:i', strtotime($disputa->data_analise)); ?></td>
                 <td>
+                    <?php if (GC_Permissao::pode('administrar', $fundo_id)): ?>
                     <button type="button" class="button button-primary gc-finalizar-disputa" data-id="<?php echo $disputa->id; ?>">
                         <?php _e('Finalizar Disputa', 'gestao-coletiva'); ?>
                     </button>
+                    <?php endif; ?>
                 </td>
             </tr>
             <?php endforeach; ?>
@@ -173,9 +178,11 @@ $disputas_finalizadas = GC_Contestacao::obter_disputas_finalizadas($fundo_id);
                     <?php endif; ?>
                 </td>
                 <td>
+                    <?php if (GC_Permissao::pode('administrar', $fundo_id)): ?>
                     <button type="button" class="button button-primary gc-registrar-resultado" data-id="<?php echo $disputa->id; ?>">
                         <?php _e('Registrar Resultado', 'gestao-coletiva'); ?>
                     </button>
+                    <?php endif; ?>
                 </td>
             </tr>
             <?php endforeach; ?>

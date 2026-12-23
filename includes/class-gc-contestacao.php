@@ -103,12 +103,28 @@ class GC_Contestacao {
         
         $pendente = self::obter($id);
         if (!$pendente || $pendente->estado !== 'pendente') {
-            return false;
+            return new WP_Error('invalid_state', 'Esta contestação já foi respondida');
+        }
+        
+        if (!in_array($novo_estado, array('procedente', 'improcedente'), true)) {
+            return new WP_Error('invalid_state', 'Escolha se a contestação é procedente ou improcedente');
+        }
+        
+        if (trim($resposta) === '') {
+            return new WP_Error('missing_answer', 'Escreva a resposta');
+        }
+        
+        // Primeiro a correção: se ela não puder ser feita, nada muda
+        if ($novo_estado === 'procedente' && $correcoes) {
+            $corrigido = GC_Lancamento::atualizar($pendente->lancamento_id, $correcoes, 'contestacao_admin', $id);
+            if (is_wp_error($corrigido)) {
+                return $corrigido;
+            }
         }
         
         $update_data = array(
             'resposta' => sanitize_textarea_field($resposta),
-            'estado' => $novo_estado,
+            'estado' => 'respondida',
             'data_resposta' => current_time('mysql')
         );
         
@@ -119,57 +135,22 @@ class GC_Contestacao {
         );
         
         if ($result !== false) {
-            $contestacao = self::obter($id);
-            
-            // Atualizar estado do lançamento baseado na decisão
-            if ($novo_estado === 'procedente') {
-                // Contestação PROCEDENTE: admin concorda que há erro no lançamento
-                
-                // Aplicar correções se fornecidas
-                if (!empty($correcoes)) {
-                    $lancamento_atual = GC_Lancamento::obter($contestacao->lancamento_id);
-                    
-                    foreach ($correcoes as $campo => $valor_novo) {
-                        if (in_array($campo, ['valor', 'descricao_curta', 'descricao_detalhada'])) {
-                            $valor_anterior = $lancamento_atual->$campo;
-                            if ($valor_anterior != $valor_novo) {
-                                // Registrar no histórico
-                                GC_Lancamento::registrar_alteracao(
-                                    $contestacao->lancamento_id, 
-                                    $campo, 
-                                    $valor_anterior, 
-                                    $valor_novo, 
-                                    'contestacao_admin', 
-                                    $id
-                                );
-                            }
-                        }
-                    }
-                    
-                    // Aplicar as correções
-                    GC_Lancamento::atualizar($contestacao->lancamento_id, $correcoes);
-                }
-                
-                GC_Lancamento::atualizar_estado($contestacao->lancamento_id, 'contestado');
-                // Atualizar estado da contestação para 'respondida' para seguir fluxo
-                $wpdb->update(
-                    $table_name,
-                    array('estado' => 'respondida'),
-                    array('id' => $id)
-                );
-            } elseif ($novo_estado === 'improcedente') {
-                // Contestação IMPROCEDENTE: admin discorda, lançamento está correto
-                GC_Lancamento::atualizar_estado($contestacao->lancamento_id, 'confirmado');
-                // Atualizar estado da contestação para 'respondida' para seguir fluxo
-                $wpdb->update(
-                    $table_name,
-                    array('estado' => 'respondida'),
-                    array('id' => $id)
-                );
-            }
+            GC_Lancamento::atualizar_estado($pendente->lancamento_id, $novo_estado === 'procedente' ? 'contestado' : 'confirmado');
         }
         
         return $result;
+    }
+    
+    /**
+     * A resposta a esta contestação corrigiu o lançamento?
+     */
+    private static function foi_corrigida($id) {
+        global $wpdb;
+        
+        return (bool) $wpdb->get_var($wpdb->prepare(
+            "SELECT 1 FROM {$wpdb->prefix}gc_historico_edicoes WHERE contestacao_id = %d AND motivo = 'contestacao_admin' LIMIT 1",
+            $id
+        ));
     }
     
     public static function analisar($id, $aceitar) {
@@ -197,27 +178,11 @@ class GC_Contestacao {
         
         if ($result !== false) {
             if ($aceitar) {
-                // Se aceita a resposta, verificar se a contestação foi procedente ou improcedente
-                if ($contestacao->estado === 'respondida') {
-                    // Obter a contestação atualizada para verificar como foi respondida
-                    $contestacao_atualizada = self::obter($id);
-                    
-                    // Se o admin marcou como procedente, e o contestante aceita, lançamento vai para contestado
-                    // Se o admin marcou como improcedente, e o contestante aceita, lançamento vai para aceito (confirmado)
-                    
-                    // Para saber se foi procedente/improcedente, verificar o estado atual do lançamento
-                    $lancamento_atual = GC_Lancamento::obter($contestacao->lancamento_id);
-                    
-                    if ($lancamento_atual->estado === 'contestado') {
-                        // Admin já marcou como procedente, mantém contestado
-                        // Não muda o estado do lançamento
-                    } elseif ($lancamento_atual->estado === 'confirmado') {
-                        // Admin marcou como improcedente, contestante aceita = aceito
-                        GC_Lancamento::atualizar_estado($contestacao->lancamento_id, 'aceito');
-                    }
-                } else {
-                    // Fallback - se não conseguir determinar, manter aceito (comportamento anterior)
-                    GC_Lancamento::atualizar_estado($contestacao->lancamento_id, 'aceito');
+                // Improcedente e aceita: o lançamento estava certo. Procedente com correção
+                // aceita: vale com os dados novos. Procedente sem correção: segue contestado
+                $lancamento = GC_Lancamento::obter($contestacao->lancamento_id);
+                if ($lancamento->estado === 'confirmado' || ($lancamento->estado === 'contestado' && self::foi_corrigida($id))) {
+                    GC_Lancamento::atualizar_estado($lancamento->id, 'aceito');
                 }
             } else {
                 GC_Lancamento::atualizar_estado($contestacao->lancamento_id, 'em_disputa');
@@ -318,9 +283,6 @@ class GC_Contestacao {
         $columns = $wpdb->get_results("DESCRIBE $table_name");
         $column_names = array_column($columns, 'Field');
         
-        // Debug: log das colunas existentes
-        error_log('Gestão Coletiva - Colunas da tabela contestações: ' . implode(', ', $column_names));
-        
         $update_data = array(
             'estado' => 'disputa_finalizada'
         );
@@ -345,9 +307,6 @@ class GC_Contestacao {
         );
         
         if ($result !== false) {
-            // Debug: log do resultado do update
-            error_log('Gestão Coletiva - Update resultado: ' . $result . ' - Dados: ' . print_r($update_data, true));
-            
             // Atualizar estado do lançamento baseado no resultado da votação
             if ($resultado_votacao === 'contestacao_procedente') {
                 // Comunidade decidiu que a contestação é procedente - lançamento deve ser contestado
@@ -363,90 +322,12 @@ class GC_Contestacao {
             );
         }
         
-        // Debug: log do erro
         error_log('Gestão Coletiva - Erro no update: ' . $wpdb->last_error);
         
         return new WP_Error('db_error', 'Erro ao registrar resultado da votação: ' . $wpdb->last_error);
     }
     
-    public static function corrigir_estados_rejeitada() {
-        global $wpdb;
-        
-        $table_name = $wpdb->prefix . 'gc_contestacoes';
-        
-        // Buscar contestações com estado 'rejeitada' que deveriam estar 'em_disputa'
-        $contestacoes_rejeitadas = $wpdb->get_results(
-            "SELECT id, lancamento_id FROM $table_name WHERE estado = 'rejeitada'"
-        );
-        
-        $corrigidas = 0;
-        foreach ($contestacoes_rejeitadas as $contestacao) {
-            // Atualizar contestação para 'em_disputa'
-            $result1 = $wpdb->update(
-                $table_name,
-                array('estado' => 'em_disputa'),
-                array('id' => $contestacao->id)
-            );
-            
-            // Atualizar lançamento para 'em_disputa' se necessário
-            if ($result1 !== false) {
-                GC_Lancamento::atualizar_estado($contestacao->lancamento_id, 'em_disputa');
-                $corrigidas++;
-            }
-        }
-        
-        return $corrigidas;
-    }
-    
-    public static function corrigir_estados_inconsistentes() {
-        global $wpdb;
-        
-        $contestacoes_table = $wpdb->prefix . 'gc_contestacoes';
-        $lancamentos_table = $wpdb->prefix . 'gc_lancamentos';
-        
-        // Buscar contestações onde o lançamento foi resolvido pela comunidade
-        // mas a contestação não tem estado adequado
-        $sql = "SELECT c.id, c.estado as contestacao_estado, l.estado as lancamento_estado, l.id as lancamento_id
-                FROM $contestacoes_table c
-                JOIN $lancamentos_table l ON c.lancamento_id = l.id
-                WHERE l.estado IN ('retificado_comunidade', 'contestado_comunidade')
-                AND c.estado NOT IN ('disputa_resolvida', 'aceita')";
-        
-        $contestacoes_inconsistentes = $wpdb->get_results($sql);
-        
-        $corrigidas = 0;
-        foreach ($contestacoes_inconsistentes as $contestacao) {
-            // Determinar resultado baseado no estado do lançamento
-            if ($contestacao->lancamento_estado === 'retificado_comunidade') {
-                $resultado = 'contestacao_procedente';
-            } else { // contestado_comunidade
-                $resultado = 'contestacao_improcedente';
-            }
-            
-            // Atualizar contestação
-            $result = $wpdb->update(
-                $contestacoes_table,
-                array(
-                    'estado' => 'disputa_resolvida',
-                    'resultado_votacao' => $resultado,
-                    'data_resolucao_final' => current_time('mysql'),
-                    'observacoes_finais' => 'Estado corrigido automaticamente com base no resultado do lançamento.'
-                ),
-                array('id' => $contestacao->id)
-            );
-            
-            if ($result !== false) {
-                $corrigidas++;
-            }
-        }
-        
-        return array(
-            'corrigidas' => $corrigidas,
-            'encontradas' => count($contestacoes_inconsistentes)
-        );
-    }
-    
-/**
+    /**
      * Administra o fundo do lançamento contestado
      */
     public static function pode_administrar($contestacao_id, $user_id = null) {
@@ -486,7 +367,7 @@ class GC_Contestacao {
         return $user_id && $contestacao->autor_id == $user_id;
     }
     
-public static function obter_pendentes_por_usuario($user_id = null, $projeto_id = null) {
+    public static function obter_pendentes_por_usuario($user_id = null, $projeto_id = null) {
         global $wpdb;
         
         $user_id = $user_id ?: get_current_user_id();
@@ -516,9 +397,9 @@ public static function obter_pendentes_por_usuario($user_id = null, $projeto_id 
         $prazo_resolucao_disputa = intval(GC_Database::get_setting('prazo_resolucao_disputa_dias'));
         
         $agora = current_time('mysql');
-        $prazo_resposta_limite = date('Y-m-d H:i:s', strtotime("-{$prazo_resposta} hours"));
-        $prazo_analise_limite = date('Y-m-d H:i:s', strtotime("-{$prazo_analise} hours"));
-        $prazo_votacao_limite = date('Y-m-d H:i:s', strtotime("-{$prazo_resolucao_disputa} days"));
+        $prazo_resposta_limite = GC_Database::daqui_a("-{$prazo_resposta} hours");
+        $prazo_analise_limite = GC_Database::daqui_a("-{$prazo_analise} hours");
+        $prazo_votacao_limite = GC_Database::daqui_a("-{$prazo_resolucao_disputa} days");
         
         $total_processadas = 0;
         

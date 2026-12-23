@@ -52,10 +52,10 @@ $relatorios_anuais = GC_Relatorio::listar('anual', null, $fundo_id);
             
             <form id="gc-form-periodo" class="gc-form-inline">
                 <label for="data_inicio"><?php _e('Data Inicial:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_inicio" name="data_inicio" value="<?php echo date('Y-m-01'); ?>">
+                <input type="date" id="data_inicio" name="data_inicio" value="<?php echo current_time('Y-m-01'); ?>">
                 
                 <label for="data_fim"><?php _e('Data Final:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_fim" name="data_fim" value="<?php echo date('Y-m-t'); ?>">
+                <input type="date" id="data_fim" name="data_fim" value="<?php echo current_time('Y-m-t'); ?>">
                 
                 <button type="button" id="btn-gerar-relatorio" class="button">
                     <?php _e('Gerar Relatório', 'gestao-coletiva'); ?>
@@ -74,10 +74,10 @@ $relatorios_anuais = GC_Relatorio::listar('anual', null, $fundo_id);
             
             <form id="gc-form-previsao" class="gc-form-inline">
                 <label for="data_inicio_prev"><?php _e('Data Inicial:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_inicio_prev" name="data_inicio" value="<?php echo date('Y-m-01'); ?>">
+                <input type="date" id="data_inicio_prev" name="data_inicio" value="<?php echo current_time('Y-m-01'); ?>">
                 
                 <label for="data_fim_prev"><?php _e('Data Final:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_fim_prev" name="data_fim" value="<?php echo date('Y-m-t', strtotime('+3 months')); ?>">
+                <input type="date" id="data_fim_prev" name="data_fim" value="<?php echo current_datetime()->modify('first day of +3 months')->format('Y-m-t'); ?>">
                 
                 <div class="gc-presets">
                     <label><?php _e('Períodos rápidos:', 'gestao-coletiva'); ?></label>

@@ -20,6 +20,15 @@ if (!defined('ABSPATH')) {
  */
 class GC_Projeto {
     
+    const STATUS = array('rascunho', 'ativo', 'pausado', 'finalizado', 'arquivado');
+    const VISIBILIDADES = array('publico', 'listado', 'privado');
+    const PAPEIS_DE_MEMBRO = array(
+        'visualizador' => 'Visualizador',
+        'colaborador' => 'Colaborador',
+        'gestor' => 'Gestor',
+        'admin' => 'Administrador'
+    );
+    
     /**
      * Obter todos os projetos
      */
@@ -201,6 +210,10 @@ class GC_Projeto {
      */
     public static function add_member($projeto_id, $usuario_id, $role = 'visualizador') {
         global $wpdb;
+        
+        if (!isset(self::PAPEIS_DE_MEMBRO[$role]) || !get_user_by('ID', $usuario_id)) {
+            return false;
+        }
         
         $table_name = $wpdb->prefix . 'gc_projeto_membros';
         

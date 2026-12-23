@@ -8,11 +8,8 @@ $projeto_selecionado_id = isset($_GET['projeto_id']) ? intval($_GET['projeto_id'
 $projeto_selecionado = null;
 
 // Obter lista de todos os projetos que o usuário pode acessar
-if (current_user_can('manage_options')) {
-    $projetos_disponiveis = GC_Projeto::get_all();
-} else {
-    $projetos_disponiveis = GC_Projeto::get_user_projects();
-}
+$projetos_disponiveis = GC_Projeto::get_all();
+$pode_criar_projeto = current_user_can('manage_options') || current_user_can('publish_posts');
 
 // Validar se o projeto selecionado é acessível
 if ($projeto_selecionado_id) {
@@ -29,9 +26,8 @@ if ($projeto_selecionado_id) {
 }
 
 // Preparar dados baseados na seleção
-$mes_atual = date('Y-m');
-$data_inicio = $mes_atual . '-01 00:00:00';
-$data_fim = date('Y-m-t 23:59:59');
+$data_inicio = current_time('Y-m-01 00:00:00');
+$data_fim = current_time('Y-m-t 23:59:59');
 
 if ($projeto_selecionado) {
     // Dados específicos do projeto
@@ -41,8 +37,14 @@ if ($projeto_selecionado) {
     $resumo_projeto = GC_Projeto::get_financial_summary($projeto_selecionado->id);
 } else {
     // Dados consolidados de todos os projetos
-    $balanco_mes = GC_Lancamento::calcular_saldo_periodo($data_inicio, $data_fim, true);
-    $lancamentos_recentes = GC_Lancamento::listar(array('limit' => 8)); // Mais itens para visão geral
+    $nomes = wp_list_pluck($projetos_disponiveis, 'nome', 'id');
+    $balanco_mes = array('receitas' => 0, 'despesas' => 0, 'saldo' => 0);
+    foreach (array_keys($nomes) as $id_do_fundo) {
+        foreach (GC_Lancamento::calcular_saldo_periodo($data_inicio, $data_fim, true, $id_do_fundo) as $chave => $valor) {
+            $balanco_mes[$chave] += $valor;
+        }
+    }
+    $lancamentos_recentes = GC_Lancamento::listar(array('limit' => 8, 'projetos' => array_keys($nomes)));
     $contestacoes_pendentes = GC_Contestacao::obter_pendentes_por_usuario();
     
     // Calcular estatísticas consolidadas
@@ -106,9 +108,11 @@ if ($projeto_selecionado) {
                         <span class="gc-projeto-visibilidade">
                             <?php echo $projeto_selecionado->visibilidade === 'publico' ? __('Público', 'gestao-coletiva') : __('Privado', 'gestao-coletiva'); ?>
                         </span>
+                        <?php if (GC_Permissao::pode('administrar', $projeto_selecionado->id)): ?>
                         <a href="<?php echo admin_url('admin.php?page=gc-projetos&action=editar&id=' . $projeto_selecionado->id); ?>" class="button button-small">
                             <?php _e('Editar Projeto', 'gestao-coletiva'); ?>
                         </a>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
             </div>
@@ -132,22 +136,24 @@ if ($projeto_selecionado) {
                             <span class="gc-stat-label"><?php _e('Projetos Ativos', 'gestao-coletiva'); ?></span>
                         </div>
                         <div class="gc-stat-item">
-                            <span class="gc-stat-number">R$ <?php echo number_format($stats_consolidadas['total_arrecadado'], 0, ',', '.'); ?></span>
+                            <span class="gc-stat-number"><?php echo gc_valor_em_reais($stats_consolidadas['total_arrecadado']); ?></span>
                             <span class="gc-stat-label"><?php _e('Total Arrecadado', 'gestao-coletiva'); ?></span>
                         </div>
                         <div class="gc-stat-item">
                             <span class="gc-stat-number gc-<?php echo $stats_consolidadas['saldo_consolidado'] >= 0 ? 'positivo' : 'negativo'; ?>">
-                                R$ <?php echo number_format($stats_consolidadas['saldo_consolidado'], 0, ',', '.'); ?>
+                                <?php echo gc_valor_em_reais($stats_consolidadas['saldo_consolidado']); ?>
                             </span>
                             <span class="gc-stat-label"><?php _e('Saldo Consolidado', 'gestao-coletiva'); ?></span>
                         </div>
                     </div>
                     
                     <div class="gc-quick-actions">
+                        <?php if ($pode_criar_projeto): ?>
                         <a href="<?php echo admin_url('admin.php?page=gc-projetos&action=criar'); ?>" class="button button-primary">
                             <span class="dashicons dashicons-plus-alt"></span>
                             <?php _e('Novo Projeto', 'gestao-coletiva'); ?>
                         </a>
+                        <?php endif; ?>
                         <a href="<?php echo admin_url('admin.php?page=gc-projetos'); ?>" class="button">
                             <?php _e('Gerenciar Projetos', 'gestao-coletiva'); ?>
                         </a>
@@ -173,7 +179,7 @@ if ($projeto_selecionado) {
                         <div class="gc-financial-item">
                             <span class="gc-label"><?php _e('Saldo Atual:', 'gestao-coletiva'); ?></span>
                             <span class="gc-valor <?php echo ($resumo_projeto->saldo_atual >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                                R$ <?php echo number_format($resumo_projeto->saldo_atual, 2, ',', '.'); ?>
+                                <?php echo gc_valor_em_reais($resumo_projeto->saldo_atual); ?>
                             </span>
                         </div>
                         <?php if ($projeto_selecionado->objetivo_financeiro > 0): ?>
@@ -220,7 +226,8 @@ if ($projeto_selecionado) {
                     <?php else: ?>
                         <?php _e('Balanço Consolidado do Mês', 'gestao-coletiva'); ?>
                     <?php endif; ?>
-                    <span class="gc-mes-referencia"><?php echo date('m/Y'); ?></span>
+                    <small><?php _e('(inclui previstos)', 'gestao-coletiva'); ?></small>
+                    <span class="gc-mes-referencia"><?php echo current_time('m/Y'); ?></span>
                 </h3>
                 <div class="gc-balanco-valores">
                     <div class="gc-receitas">
@@ -234,7 +241,7 @@ if ($projeto_selecionado) {
                     <div class="gc-saldo">
                         <span class="gc-label"><?php _e('Saldo:', 'gestao-coletiva'); ?></span>
                         <span class="gc-valor <?php echo ($balanco_mes['saldo'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                            R$ <?php echo number_format($balanco_mes['saldo'], 2, ',', '.'); ?>
+                            <?php echo gc_valor_em_reais($balanco_mes['saldo']); ?>
                         </span>
                     </div>
                 </div>
@@ -269,10 +276,12 @@ if ($projeto_selecionado) {
                         <span class="dashicons dashicons-portfolio"></span>
                         <?php _e('Gerenciar Projetos', 'gestao-coletiva'); ?>
                     </a>
+                        <?php if ($pode_criar_projeto): ?>
                     <a href="<?php echo admin_url('admin.php?page=gc-projetos&action=criar'); ?>" class="gc-acao">
                         <span class="dashicons dashicons-plus"></span>
                         <?php _e('Novo Projeto', 'gestao-coletiva'); ?>
                     </a>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </div>
             </div>
@@ -374,10 +383,10 @@ if ($projeto_selecionado) {
                                     #<?php echo esc_html($lancamento->numero_unico); ?>
                                 </a>
                             </td>
-                            <?php if (!$projeto_selecionado && isset($lancamento->projeto_nome)): ?>
+                            <?php if (!$projeto_selecionado): ?>
                             <td>
                                 <a href="?page=gestao-coletiva&projeto_id=<?php echo $lancamento->projeto_id; ?>">
-                                    <?php echo esc_html($lancamento->projeto_nome); ?>
+                                    <?php echo esc_html($nomes[$lancamento->projeto_id] ?? ''); ?>
                                 </a>
                             </td>
                             <?php endif; ?>
@@ -508,7 +517,7 @@ if ($projeto_selecionado) {
                         <span class="gc-status-valor">
                             <?php 
                             $next_scheduled = wp_next_scheduled('gc_processar_vencimentos');
-                            echo $next_scheduled ? date('d/m/Y H:i', $next_scheduled) : __('Não agendado', 'gestao-coletiva');
+                            echo $next_scheduled ? wp_date('d/m/Y H:i', $next_scheduled) : __('Não agendado', 'gestao-coletiva');
                             ?>
                         </span>
                     </div>

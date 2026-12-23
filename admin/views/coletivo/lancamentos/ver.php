@@ -8,7 +8,6 @@ if (!$lancamento || !GC_Permissao::pode('ver', $lancamento->projeto_id)) {
     wp_die(__('Lançamento não encontrado', 'gestao-coletiva'));
 }
 
-$autor = get_user_by('ID', $lancamento->autor_id);
 $pode_editar = GC_Lancamento::pode_editar($id);
 $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
 ?>
@@ -63,7 +62,7 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                         </tr>
                         <tr>
                             <th scope="row"><?php _e('Autor:', 'gestao-coletiva'); ?></th>
-                            <td><?php echo $autor ? esc_html($autor->display_name) : __('Usuário removido', 'gestao-coletiva'); ?></td>
+                            <td><?php echo esc_html(GC_Lancamento::nome_do_autor($lancamento)); ?></td>
                         </tr>
                         <tr>
                             <th scope="row"><?php _e('Recorrência:', 'gestao-coletiva'); ?></th>
@@ -127,7 +126,7 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                                 <strong><?php echo date('d/m/Y H:i', strtotime($lancamento->prazo_atual)); ?></strong>
                                 <br>
                                 <small><?php echo esc_html(ucfirst(str_replace('_', ' ', $lancamento->tipo_prazo))); ?></small>
-                                <?php if (strtotime($lancamento->prazo_atual) < time()): ?>
+                                <?php if ($lancamento->prazo_atual < current_time('mysql')): ?>
                                     <span class="gc-prazo-vencido">(Vencido)</span>
                                 <?php endif; ?>
                             </td>
@@ -215,7 +214,7 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                     
                     <!-- Ações de Recorrência -->
                     <?php if ($lancamento->recorrencia !== 'unica'): ?>
-                        <?php if ($lancamento->recorrencia_ativa): ?>
+                        <?php if ($lancamento->recorrencia_ativa && GC_Lancamento::eh_autor_ou_administra($lancamento)): ?>
                             <button type="button" class="button button-secondary gc-cancelar-recorrencia" data-id="<?php echo $id; ?>">
                                 <?php _e('Cancelar Recorrência', 'gestao-coletiva'); ?>
                             </button>
@@ -277,9 +276,9 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                         </td>
                         <td><?php echo date('d/m/Y H:i', strtotime($contestacao->data_criacao)); ?></td>
                         <td>
-                            <a href="<?php echo admin_url('admin.php?page=gc-contestacoes&action=ver&id=' . $contestacao->id); ?>" class="button button-small">
+                            <button type="button" class="button button-small gc-ver-contestacao" data-id="<?php echo $contestacao->id; ?>">
                                 <?php _e('Ver', 'gestao-coletiva'); ?>
-                            </a>
+                            </button>
                         </td>
                     </tr>
                     <?php endforeach; ?>

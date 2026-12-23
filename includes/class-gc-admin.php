@@ -20,6 +20,7 @@ class GC_Admin {
         add_action('wp_ajax_gc_responder_contestacao', array($this, 'ajax_responder_contestacao'));
         add_action('wp_ajax_gc_analisar_contestacao', array($this, 'ajax_analisar_contestacao'));
         add_action('wp_ajax_gc_upload_relatorio', array($this, 'ajax_upload_relatorio'));
+        add_action('wp_ajax_gc_excluir_relatorio', array($this, 'ajax_excluir_relatorio'));
         add_action('wp_ajax_gc_salvar_configuracoes', array($this, 'ajax_salvar_configuracoes'));
         add_action('wp_ajax_gc_gerar_certificado', array($this, 'ajax_gerar_certificado'));
         add_action('wp_ajax_nopriv_gc_gerar_certificado', array($this, 'ajax_gerar_certificado'));
@@ -42,7 +43,6 @@ class GC_Admin {
         add_action('wp_ajax_gc_registrar_resultado', array($this, 'ajax_registrar_resultado'));
         add_action('wp_ajax_gc_ver_contestacao', array($this, 'ajax_ver_contestacao'));
         add_action('wp_ajax_gc_cancelar_recorrencia', array($this, 'ajax_cancelar_recorrencia'));
-        add_action('wp_ajax_gc_corrigir_inconsistencias', array($this, 'ajax_corrigir_inconsistencias'));
         add_action('wp_ajax_gc_obter_tipo_lancamento', array($this, 'ajax_obter_tipo_lancamento'));
         add_action('wp_ajax_nopriv_gc_obter_tipo_lancamento', array($this, 'ajax_obter_tipo_lancamento'));
         add_action('wp_ajax_gc_listar_contestacoes_lancamento', array($this, 'ajax_listar_contestacoes_lancamento'));
@@ -101,7 +101,7 @@ class GC_Admin {
             __('Lançamentos - Coletivo', 'gestao-coletiva'),
             __('├── Lançamentos', 'gestao-coletiva'),
             'read',
-            'gc-central-lancamentos',
+            'gc-lancamentos',
             array($this, 'central_lancamentos_page')
         );
         
@@ -110,7 +110,7 @@ class GC_Admin {
             __('Relatórios - Coletivo', 'gestao-coletiva'),
             __('├── Relatórios', 'gestao-coletiva'),
             'read',
-            'gc-central-relatorios',
+            'gc-relatorios',
             array($this, 'central_relatorios_page')
         );
         
@@ -119,7 +119,7 @@ class GC_Admin {
             __('Contestações - Coletivo', 'gestao-coletiva'),
             __('└── Contestações', 'gestao-coletiva'),
             'read',
-            'gc-central-contestacoes',
+            'gc-contestacoes',
             array($this, 'central_contestacoes_page')
         );
         
@@ -158,17 +158,31 @@ class GC_Admin {
     
     // === COLETIVO ===
     public function coletivo_page() {
-        // Forçar contexto do coletivo (sempre ID 1)
-        $_GET['projeto_id'] = 1;
+        $coletivo_id = GC_Permissao::fundo_do_pedido(array());
+        if (GC_Projeto::get_by_id($coletivo_id) && !GC_Permissao::pode('ver', $coletivo_id)) {
+            wp_die(esc_html__('Você não tem permissão para ver este fundo.', 'gestao-coletiva'));
+        }
+        $_GET['projeto_id'] = $coletivo_id;
         include GC_PLUGIN_PATH . 'admin/views/coletivo/coletivo.php';
     }
     
     /**
-     * Fundo da tela: o escolhido, se a pessoa puder vê-lo; senão, o do coletivo
+     * Fundo da tela: o escolhido, se a pessoa puder vê-lo; senão, o do coletivo ou o
+     * primeiro que ela puder ver
      */
     private function definir_fundo() {
         $id = GC_Permissao::fundo_do_pedido($_GET);
-        $_GET['projeto_id'] = GC_Permissao::pode('ver', $id) ? $id : GC_Permissao::fundo_do_pedido(array());
+        if (!GC_Permissao::pode('ver', $id)) {
+            $id = GC_Permissao::fundo_do_pedido(array());
+        }
+        if (!GC_Permissao::pode('ver', $id)) {
+            $visiveis = GC_Projeto::get_all();
+            if (!$visiveis) {
+                wp_die(esc_html__('Você não tem permissão para ver nenhum fundo.', 'gestao-coletiva'));
+            }
+            $id = (int) $visiveis[0]->id;
+        }
+        $_GET['projeto_id'] = $id;
     }
     
     public function central_lancamentos_page() {
@@ -192,13 +206,7 @@ class GC_Admin {
     }
     
     
-    // === INTEGRAÇÕES ===
-    public function moodle_integration_page() {
-        include GC_PLUGIN_PATH . 'admin/views/moodle-integration.php';
-    }
-    
-    
-    // === API E CONFIGURAÇÕES ===
+    // === CONFIGURAÇÕES ===
     
     public function configuracoes_plugin_page() {
         include GC_PLUGIN_PATH . 'admin/views/configuracoes/configuracoes-plugin.php';
@@ -218,14 +226,14 @@ class GC_Admin {
             return;
         }
         
-        $tipo = sanitize_text_field($_POST['tipo']);
+        $tipo = sanitize_text_field(wp_unslash($_POST['tipo']));
         
         $dados = array(
             'tipo' => $tipo,
-            'descricao_curta' => sanitize_text_field($_POST['descricao_curta']),
-            'descricao_detalhada' => sanitize_textarea_field($_POST['descricao_detalhada']),
+            'descricao_curta' => sanitize_text_field(wp_unslash($_POST['descricao_curta'])),
+            'descricao_detalhada' => sanitize_textarea_field(wp_unslash($_POST['descricao_detalhada'])),
             'valor' => floatval($_POST['valor']),
-            'recorrencia' => isset($_POST['recorrencia']) ? sanitize_text_field($_POST['recorrencia']) : 'unica',
+            'recorrencia' => isset($_POST['recorrencia']) ? sanitize_text_field(wp_unslash($_POST['recorrencia'])) : 'unica',
             'projeto_id' => GC_Permissao::fundo_do_pedido($_POST),
             'doacao_anonima' => !empty($_POST['doacao_anonima'])
         );
@@ -251,7 +259,6 @@ class GC_Admin {
         
         // Processar anexos se houver
         if (isset($_FILES['anexos']) && is_array($_FILES['anexos']['name'])) {
-            error_log('GC Debug: Processando anexos - ' . count($_FILES['anexos']['name']) . ' arquivos encontrados');
             
             // Incluir biblioteca de upload do WordPress
             if (!function_exists('wp_handle_upload')) {
@@ -286,19 +293,14 @@ class GC_Admin {
                     
                     if ($upload && !isset($upload['error'])) {
                         $anexos_urls[] = $upload['url'];
-                        error_log('GC Debug: Anexo carregado com sucesso: ' . $upload['url']);
                     } else {
-                        error_log('GC Debug: Erro no upload: ' . print_r($upload, true));
                     }
                 }
             }
             
             if (!empty($anexos_urls)) {
                 $dados['anexos'] = $anexos_urls;
-                error_log('GC Debug: ' . count($anexos_urls) . ' anexos serão salvos no lançamento');
             }
-        } else {
-            error_log('GC Debug: Nenhum arquivo $_FILES[anexos] encontrado ou não é array');
         }
         
         try {
@@ -355,21 +357,27 @@ class GC_Admin {
         }
         
         $dados_atualizacao = array(
-            'tipo' => sanitize_text_field($_POST['tipo']),
-            'descricao_curta' => sanitize_text_field($_POST['descricao_curta']),
-            'descricao_detalhada' => sanitize_textarea_field($_POST['descricao_detalhada']),
+            'tipo' => sanitize_text_field(wp_unslash($_POST['tipo'])),
+            'descricao_curta' => sanitize_text_field(wp_unslash($_POST['descricao_curta'])),
+            'descricao_detalhada' => sanitize_textarea_field(wp_unslash($_POST['descricao_detalhada'])),
             'valor' => floatval($_POST['valor']),
-            'recorrencia' => isset($_POST['recorrencia']) ? sanitize_text_field($_POST['recorrencia']) : $lancamento->recorrencia
+            'recorrencia' => isset($_POST['recorrencia']) ? sanitize_text_field(wp_unslash($_POST['recorrencia'])) : $lancamento->recorrencia
         );
         
         // Para receitas, verificar opção de doação anônima
         if ($dados_atualizacao['tipo'] === 'receita') {
-            $doacao_anonima = isset($_POST['doacao_anonima']) && $_POST['doacao_anonima'];
-            // Verificar se ainda pode ser anônima com o novo valor
-            if ($doacao_anonima && !gc_pode_doacao_anonima($dados_atualizacao['valor'], $lancamento->autor_id, $lancamento->projeto_id)) {
+            // Quem doou decide; outra pessoa que edite não muda essa escolha
+            $doacao_anonima = (int) $lancamento->autor_id === get_current_user_id()
+                ? !empty($_POST['doacao_anonima'])
+                : (bool) $lancamento->doacao_anonima;
+            // Sem cadastro não há nome a mostrar; com cadastro, vale o limite
+            if ($doacao_anonima && $lancamento->autor_id
+                && !gc_pode_doacao_anonima($dados_atualizacao['valor'], $lancamento->autor_id, $lancamento->projeto_id, $lancamento_id)) {
                 $doacao_anonima = false;
             }
-            $dados_atualizacao['doacao_anonima'] = $doacao_anonima ? 1 : 0;
+            $dados_atualizacao['doacao_anonima'] = $doacao_anonima;
+        } else {
+            $dados_atualizacao['doacao_anonima'] = false;
         }
         
         // Processar anexos existentes (remoções)
@@ -388,7 +396,6 @@ class GC_Admin {
         
         // Processar novos anexos
         if (isset($_FILES['novos_anexos']) && is_array($_FILES['novos_anexos']['name'])) {
-            error_log('GC Debug editar: Processando ' . count($_FILES['novos_anexos']['name']) . ' novos anexos');
             
             // Incluir biblioteca de upload do WordPress
             if (!function_exists('wp_handle_upload')) {
@@ -421,9 +428,7 @@ class GC_Admin {
                     
                     if ($upload && !isset($upload['error'])) {
                         $anexos_atuais[] = $upload['url'];
-                        error_log('GC Debug editar: Novo anexo adicionado: ' . $upload['url']);
                     } else {
-                        error_log('GC Debug editar: Erro no upload: ' . print_r($upload, true));
                     }
                 }
             }
@@ -459,7 +464,7 @@ class GC_Admin {
     public function ajax_atualizar_estado() {
         check_ajax_referer('gc_nonce', 'nonce');
         
-        $resultado = GC_Lancamento::decidir(intval($_POST['id']), sanitize_text_field($_POST['estado']));
+        $resultado = GC_Lancamento::decidir(intval($_POST['id']), sanitize_text_field(wp_unslash($_POST['estado'])));
         
         if (is_wp_error($resultado)) {
             wp_send_json_error($resultado->get_error_message());
@@ -495,14 +500,17 @@ class GC_Admin {
         
         $dados = array(
             'lancamento_id' => $lancamento_id,
-            'tipo' => sanitize_text_field($_POST['tipo']),
-            'descricao' => sanitize_textarea_field($_POST['descricao'])
+            'tipo' => sanitize_text_field(wp_unslash($_POST['tipo'])),
+            'descricao' => sanitize_textarea_field(wp_unslash($_POST['descricao']))
         );
         
         if (isset($_FILES['comprovante']) && $_FILES['comprovante']['error'] === 0) {
-            $upload = wp_handle_upload($_FILES['comprovante'], array('test_form' => false));
+            $upload = wp_handle_upload($_FILES['comprovante'], array(
+                'test_form' => false,
+                'mimes' => array('pdf' => 'application/pdf', 'jpg|jpeg' => 'image/jpeg', 'png' => 'image/png')
+            ));
             if ($upload && !isset($upload['error'])) {
-                $dados['comprovante'] = $upload['file'];
+                $dados['comprovante'] = $upload['url'];
             }
         }
         
@@ -531,8 +539,8 @@ class GC_Admin {
             wp_die(__('Acesso negado', 'gestao-coletiva'));
         }
         
-        $resposta = sanitize_textarea_field($_POST['resposta']);
-        $novo_estado = sanitize_text_field($_POST['novo_estado']);
+        $resposta = sanitize_textarea_field(wp_unslash($_POST['resposta']));
+        $novo_estado = sanitize_text_field(wp_unslash($_POST['novo_estado']));
         
         // Capturar correções se fornecidas
         $correcoes = array();
@@ -540,15 +548,17 @@ class GC_Admin {
             $correcoes['valor'] = floatval($_POST['novo_valor']);
         }
         if (isset($_POST['corrigir_descricao']) && !empty($_POST['nova_descricao_curta'])) {
-            $correcoes['descricao_curta'] = sanitize_text_field($_POST['nova_descricao_curta']);
+            $correcoes['descricao_curta'] = sanitize_text_field(wp_unslash($_POST['nova_descricao_curta']));
         }
         if (isset($_POST['corrigir_detalhes']) && !empty($_POST['nova_descricao_detalhada'])) {
-            $correcoes['descricao_detalhada'] = sanitize_textarea_field($_POST['nova_descricao_detalhada']);
+            $correcoes['descricao_detalhada'] = sanitize_textarea_field(wp_unslash($_POST['nova_descricao_detalhada']));
         }
         
         $resultado = GC_Contestacao::responder($contestacao_id, $resposta, $novo_estado, $correcoes);
         
-        if ($resultado === false) {
+        if (is_wp_error($resultado)) {
+            wp_send_json_error($resultado->get_error_message());
+        } elseif ($resultado === false) {
             wp_send_json_error(__('Erro ao responder contestação', 'gestao-coletiva'));
         } else {
             wp_send_json_success(__('Contestação respondida com sucesso!', 'gestao-coletiva'));
@@ -588,9 +598,9 @@ class GC_Admin {
         }
         
         $dados = array(
-            'titulo' => sanitize_text_field($_POST['titulo']),
-            'tipo' => sanitize_text_field($_POST['tipo']),
-            'periodo' => sanitize_text_field($_POST['periodo']),
+            'titulo' => sanitize_text_field(wp_unslash($_POST['titulo'])),
+            'tipo' => sanitize_text_field(wp_unslash($_POST['tipo'])),
+            'periodo' => sanitize_text_field(wp_unslash($_POST['periodo'])),
             'projeto_id' => $projeto_id
         );
         
@@ -610,6 +620,21 @@ class GC_Admin {
                 'message' => __('Relatório enviado com sucesso!', 'gestao-coletiva')
             ));
         }
+    }
+    
+    public function ajax_excluir_relatorio() {
+        check_ajax_referer('gc_nonce', 'nonce');
+        
+        $relatorio = GC_Relatorio::obter(isset($_POST['id']) ? intval($_POST['id']) : 0);
+        if (!$relatorio || !GC_Permissao::pode('administrar', $relatorio->projeto_id)) {
+            wp_send_json_error(__('Relatório não encontrado', 'gestao-coletiva'));
+        }
+        
+        if (!GC_Relatorio::excluir($relatorio->id)) {
+            wp_send_json_error(__('Erro ao excluir o relatório', 'gestao-coletiva'));
+        }
+        
+        wp_send_json_success(__('Relatório excluído.', 'gestao-coletiva'));
     }
     
     public function ajax_salvar_configuracoes() {
@@ -645,13 +670,21 @@ class GC_Admin {
         
         $dados = wp_unslash($_POST);
         
+        foreach (array('prazo_efetivacao_horas', 'prazo_resposta_contestacao_horas', 'prazo_analise_resposta_horas', 'prazo_publicacao_disputa_horas', 'prazo_resolucao_disputa_dias', 'limite_contestacoes_por_lancamento') as $campo) {
+            $ilimitado = $campo === 'limite_contestacoes_por_lancamento' && isset($dados[$campo]) && $dados[$campo] === '';
+            if (isset($dados[$campo]) && !$ilimitado && (!ctype_digit((string) $dados[$campo]) || (int) $dados[$campo] < 1)) {
+                wp_send_json_error(__('Os prazos e o limite de contestações precisam ser números inteiros a partir de 1. Nada foi salvo.', 'gestao-coletiva'));
+                return;
+            }
+        }
+        
         if (isset($dados[GC_Permissao::CHAVE_LIMITE])) {
             $limite = GC_Permissao::normalizar_limite($dados[GC_Permissao::CHAVE_LIMITE]);
             if (is_wp_error($limite)) {
                 wp_send_json_error($limite->get_error_message());
                 return;
             }
-            $_POST[GC_Permissao::CHAVE_LIMITE] = $limite;
+            $dados[GC_Permissao::CHAVE_LIMITE] = $limite;
         }
         
         if (isset($dados['limite_anonimo_modo'])) {
@@ -679,8 +712,8 @@ class GC_Admin {
         
         try {
             foreach ($configuracoes as $config) {
-                if (isset($_POST[$config])) {
-                    $valor = sanitize_text_field($_POST[$config]);
+                if (isset($dados[$config])) {
+                    $valor = $config === 'texto_agradecimento_certificado' ? sanitize_textarea_field($dados[$config]) : sanitize_text_field($dados[$config]);
                     GC_Database::update_setting($config, $valor);
                 }
             }
@@ -727,7 +760,7 @@ class GC_Admin {
             wp_send_json_error(__('Número do certificado não informado', 'gestao-coletiva'));
         }
         
-        $numero_unico = sanitize_text_field($_POST['numero_unico']);
+        $numero_unico = sanitize_text_field(wp_unslash($_POST['numero_unico']));
         
         if (empty($numero_unico)) {
             wp_send_json_error(__('Número do certificado não informado', 'gestao-coletiva'));
@@ -840,7 +873,7 @@ class GC_Admin {
             return;
         }
         
-        $numero = sanitize_text_field($_POST['numero']);
+        $numero = sanitize_text_field(wp_unslash($_POST['numero']));
         
         if (empty($numero)) {
             wp_send_json_error(__('Número do lançamento não informado', 'gestao-coletiva'));
@@ -924,8 +957,8 @@ class GC_Admin {
     public function ajax_gerar_relatorio_periodo() {
         check_ajax_referer('gc_nonce', 'nonce');
         
-        $data_inicio = sanitize_text_field($_POST['data_inicio']);
-        $data_fim = sanitize_text_field($_POST['data_fim']);
+        $data_inicio = sanitize_text_field(wp_unslash($_POST['data_inicio']));
+        $data_fim = sanitize_text_field(wp_unslash($_POST['data_fim']));
         
         if (empty($data_inicio) || empty($data_fim)) {
             wp_send_json_error(__('Datas não informadas', 'gestao-coletiva'));
@@ -954,8 +987,8 @@ class GC_Admin {
     public function ajax_gerar_relatorio_previsao() {
         check_ajax_referer('gc_nonce', 'nonce');
         
-        $data_inicio = sanitize_text_field($_POST['data_inicio']);
-        $data_fim = sanitize_text_field($_POST['data_fim']);
+        $data_inicio = sanitize_text_field(wp_unslash($_POST['data_inicio']));
+        $data_fim = sanitize_text_field(wp_unslash($_POST['data_fim']));
         
         if (empty($data_inicio) || empty($data_fim)) {
             wp_send_json_error(__('Datas não informadas', 'gestao-coletiva'));
@@ -1014,8 +1047,8 @@ class GC_Admin {
             wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
         }
         
-        $data_inicial = sanitize_text_field($_POST['data_inicial']);
-        $data_final = sanitize_text_field($_POST['data_final']);
+        $data_inicial = sanitize_text_field(wp_unslash($_POST['data_inicial']));
+        $data_final = sanitize_text_field(wp_unslash($_POST['data_final']));
         
         if (empty($data_inicial) || empty($data_final)) {
             wp_send_json_error(__('Datas inicial e final são obrigatórias', 'gestao-coletiva'));
@@ -1046,7 +1079,7 @@ class GC_Admin {
             wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
         }
         
-        $confirmacao = sanitize_text_field($_POST['confirmacao']);
+        $confirmacao = sanitize_text_field(wp_unslash($_POST['confirmacao']));
         
         if ($confirmacao !== 'confirmar') {
             wp_send_json_error(__('Confirmação necessária para prosseguir com a limpeza completa', 'gestao-coletiva'));
@@ -1059,7 +1092,7 @@ class GC_Admin {
         }
         
         $message = sprintf(
-            __('Limpeza completa realizada! %d registros foram removidos de %d tabelas. As configurações padrão foram restauradas.', 'gestao-coletiva'),
+            __('Limpeza realizada! %d registros foram removidos de %d tabelas e as configurações voltaram ao padrão. Os projetos e os membros foram mantidos.', 'gestao-coletiva'),
             $resultado['registros_removidos'],
             $resultado['tabelas_limpas']
         );
@@ -1075,8 +1108,8 @@ class GC_Admin {
         if (!GC_Contestacao::pode_administrar($contestacao_id)) {
             wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
         }
-        $link_postagem = sanitize_url($_POST['link_postagem']);
-        $link_votacao = sanitize_url($_POST['link_votacao']);
+        $link_postagem = sanitize_url(wp_unslash($_POST['link_postagem']));
+        $link_votacao = sanitize_url(wp_unslash($_POST['link_votacao']));
         
         if (empty($contestacao_id)) {
             wp_send_json_error(__('ID da contestação é obrigatório', 'gestao-coletiva'));
@@ -1116,8 +1149,8 @@ class GC_Admin {
         if (!GC_Contestacao::pode_administrar($contestacao_id)) {
             wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
         }
-        $resultado_votacao = sanitize_text_field($_POST['resultado_votacao']);
-        $observacoes = sanitize_textarea_field($_POST['observacoes']);
+        $resultado_votacao = sanitize_text_field(wp_unslash($_POST['resultado_votacao']));
+        $observacoes = sanitize_textarea_field(wp_unslash($_POST['observacoes']));
         
         if (empty($contestacao_id)) {
             wp_send_json_error(__('ID da contestação é obrigatório', 'gestao-coletiva'));
@@ -1167,13 +1200,13 @@ class GC_Admin {
         
         // Buscar dados do autor da contestação
         $autor_contestacao = get_user_by('ID', $contestacao->autor_id);
-        $autor_lancamento = get_user_by('ID', $lancamento->autor_id);
         
         // Montar dados para resposta
         $dados = array(
             'contestacao' => array(
                 'id' => $contestacao->id,
                 'tipo' => $contestacao->tipo,
+                'tipo_nome' => gc_obter_nome_tipo_contestacao($contestacao->tipo),
                 'descricao' => $contestacao->descricao,
                 'comprovante' => $contestacao->comprovante,
                 'estado' => $contestacao->estado,
@@ -1196,9 +1229,7 @@ class GC_Admin {
                 'valor' => $lancamento->valor,
                 'estado' => $lancamento->estado,
                 'data_criacao' => $lancamento->data_criacao,
-                'autor_nome' => !gc_deve_mostrar_autoria_publica($lancamento) && !GC_Lancamento::eh_autor_ou_administra($lancamento)
-                    ? 'Anônimo'
-                    : ($autor_lancamento ? $autor_lancamento->display_name : 'Usuário removido')
+                'autor_nome' => GC_Lancamento::nome_do_autor($lancamento)
             ),
             'pode_responder' => GC_Contestacao::pode_responder($contestacao_id),
             'pode_analisar' => GC_Contestacao::pode_analisar($contestacao_id),
@@ -1243,24 +1274,6 @@ class GC_Admin {
         } else {
             wp_send_json_error(__('Erro ao cancelar recorrência', 'gestao-coletiva'));
         }
-    }
-    
-    public function ajax_corrigir_inconsistencias() {
-        check_ajax_referer('gc_nonce', 'nonce');
-        
-        if (!current_user_can('manage_options')) {
-            wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
-        }
-        
-        $resultado = GC_Contestacao::corrigir_estados_inconsistentes();
-        
-        $message = sprintf(
-            __('%d contestações foram corrigidas de %d encontradas com inconsistências.', 'gestao-coletiva'),
-            $resultado['corrigidas'],
-            $resultado['encontradas']
-        );
-        
-        wp_send_json_success($message);
     }
     
     public function ajax_listar_contestacoes_lancamento() {
@@ -1308,10 +1321,18 @@ class GC_Admin {
         $valor = floatval($_POST['valor']);
         $autor_id = get_current_user_id();
         $projeto_id = GC_Permissao::fundo_do_pedido($_POST);
+        $ignorar_id = 0;
         
-        $pode_anonimo = gc_pode_doacao_anonima($valor, $autor_id, $projeto_id);
+        // Ao editar, o próprio lançamento não conta no total do mês
+        $lancamento = !empty($_POST['lancamento_id']) ? GC_Lancamento::obter(intval($_POST['lancamento_id'])) : null;
+        if ($lancamento && $autor_id && (int) $lancamento->autor_id === $autor_id) {
+            $projeto_id = (int) $lancamento->projeto_id;
+            $ignorar_id = (int) $lancamento->id;
+        }
+        
+        $pode_anonimo = gc_pode_doacao_anonima($valor, $autor_id, $projeto_id, $ignorar_id);
         $valor_maximo = GC_Permissao::limite_sem_identificacao($projeto_id);
-        $total_mes = gc_obter_total_doacoes_anonimas_mes($autor_id, $projeto_id);
+        $total_mes = gc_obter_total_doacoes_anonimas_mes($autor_id, $projeto_id, $ignorar_id);
         $limite_restante = $valor_maximo - $total_mes;
         
         $dados = array(
@@ -1327,6 +1348,47 @@ class GC_Admin {
     }
     
     // ==================== FUNÇÕES AJAX PARA PROJETOS v2.0.0 ====================
+    
+    /**
+     * Dados do projeto que vieram no formulário, já conferidos
+     */
+    private function dados_do_projeto($projeto_id = 0) {
+        $recebido = wp_unslash($_POST) + array('nome' => '', 'slug' => '', 'descricao' => '', 'objetivo_financeiro' => '', 'status' => '', 'visibilidade' => '');
+        $atual = $projeto_id ? GC_Projeto::get_by_id($projeto_id) : null;
+        
+        $dados = array(
+            'nome' => sanitize_text_field($recebido['nome']),
+            'descricao' => sanitize_textarea_field($recebido['descricao']),
+            'status' => $recebido['status'],
+            'visibilidade' => $recebido['visibilidade'],
+        );
+        $dados['slug'] = sanitize_title($recebido['slug'] ?: $dados['nome']);
+        
+        // A janela do coletivo não tem este campo: sem ele, a meta fica como está
+        if (isset($_POST['objetivo_financeiro'])) {
+            $dados['objetivo_financeiro'] = $recebido['objetivo_financeiro'] !== '' ? max(0, floatval($recebido['objetivo_financeiro'])) : null;
+        }
+        
+        if ($dados['nome'] === '' || $dados['slug'] === '') {
+            return new WP_Error('missing_name', __('Nome do projeto é obrigatório', 'gestao-coletiva'));
+        }
+        
+        // O estado que o projeto já tem continua aceito
+        if (!in_array($dados['status'], GC_Projeto::STATUS, true) && (!$atual || $dados['status'] !== $atual->status)) {
+            return new WP_Error('invalid_status', __('Status inválido', 'gestao-coletiva'));
+        }
+        
+        if (!in_array($dados['visibilidade'], GC_Projeto::VISIBILIDADES, true)) {
+            return new WP_Error('invalid_visibility', __('Visibilidade inválida', 'gestao-coletiva'));
+        }
+        
+        $outro = GC_Projeto::get_by_slug($dados['slug']);
+        if ($outro && (int) $outro->id !== (int) $projeto_id) {
+            return new WP_Error('slug_exists', __('Já existe um projeto com esse endereço (slug)', 'gestao-coletiva'));
+        }
+        
+        return $dados;
+    }
     
     /**
      * Criar novo projeto via AJAX
@@ -1348,19 +1410,9 @@ class GC_Admin {
             return;
         }
         
-        // Sanitizar dados
-        $dados = [
-            'nome' => sanitize_text_field($_POST['nome']),
-            'slug' => sanitize_title($_POST['slug']),
-            'descricao' => sanitize_textarea_field($_POST['descricao']),
-            'objetivo_financeiro' => !empty($_POST['objetivo_financeiro']) ? floatval($_POST['objetivo_financeiro']) : null,
-            'status' => sanitize_text_field($_POST['status']),
-            'visibilidade' => sanitize_text_field($_POST['visibilidade']),
-        ];
-        
-        // Validação básica
-        if (empty($dados['nome'])) {
-            wp_send_json_error(__('Nome do projeto é obrigatório', 'gestao-coletiva'));
+        $dados = $this->dados_do_projeto();
+        if (is_wp_error($dados)) {
+            wp_send_json_error($dados->get_error_message());
             return;
         }
         
@@ -1398,15 +1450,11 @@ class GC_Admin {
             return;
         }
         
-        // Sanitizar dados
-        $dados = [
-            'nome' => sanitize_text_field($_POST['nome']),
-            'slug' => sanitize_title($_POST['slug']),
-            'descricao' => sanitize_textarea_field($_POST['descricao']),
-            'objetivo_financeiro' => !empty($_POST['objetivo_financeiro']) ? floatval($_POST['objetivo_financeiro']) : null,
-            'status' => sanitize_text_field($_POST['status']),
-            'visibilidade' => sanitize_text_field($_POST['visibilidade']),
-        ];
+        $dados = $this->dados_do_projeto($projeto_id);
+        if (is_wp_error($dados)) {
+            wp_send_json_error($dados->get_error_message());
+            return;
+        }
         
         $resultado = GC_Projeto::update($projeto_id, $dados);
         
@@ -1469,7 +1517,7 @@ class GC_Admin {
         }
         
         $projeto_id = intval($_POST['projeto_id']);
-        $acao = sanitize_text_field($_POST['acao']);
+        $acao = sanitize_text_field(wp_unslash($_POST['acao']));
         
         // Verificar permissões para gerenciar membros
         if (!current_user_can('manage_options') && !GC_Projeto::user_can('manage_members', $projeto_id)) {
@@ -1478,7 +1526,13 @@ class GC_Admin {
         }
         
         $projeto = GC_Projeto::get_by_id($projeto_id);
-        if ($acao !== 'listar' && !empty($projeto->ql_project_id) && has_filter('gc_permissao_no_fundo')) {
+        if (!$projeto) {
+            wp_send_json_error(__('Projeto não encontrado', 'gestao-coletiva'));
+            return;
+        }
+        
+        $pelo_lab = !empty($projeto->ql_project_id) && has_filter('gc_permissao_no_fundo');
+        if ($acao !== 'listar' && $pelo_lab) {
             wp_send_json_error(__('Este fundo pertence a um projeto do Laboratório. As pessoas e os papéis são definidos no quadro do projeto.', 'gestao-coletiva'));
             return;
         }
@@ -1486,17 +1540,19 @@ class GC_Admin {
         switch ($acao) {
             case 'listar':
                 $membros = GC_Projeto::get_members($projeto_id);
-                wp_send_json_success(['membros' => $membros]);
+                wp_send_json_success(['membros' => $membros, 'papeis' => GC_Projeto::PAPEIS_DE_MEMBRO, 'pelo_lab' => $pelo_lab]);
                 break;
                 
             case 'adicionar':
-                $usuario_id = intval($_POST['usuario_id']);
-                $role = sanitize_text_field($_POST['role']);
+                $quem = trim(sanitize_text_field(wp_unslash($_POST['usuario'] ?? '')));
+                $usuario = $quem ? (get_user_by('email', $quem) ?: get_user_by('login', $quem)) : false;
+                $usuario_id = $usuario ? $usuario->ID : 0;
+                $role = sanitize_text_field(wp_unslash($_POST['role']));
                 
                 $resultado = GC_Projeto::add_member($projeto_id, $usuario_id, $role);
                 
                 if ($resultado === false) {
-                    wp_send_json_error(__('Erro ao adicionar membro', 'gestao-coletiva'));
+                    wp_send_json_error($usuario_id ? __('Papel inválido', 'gestao-coletiva') : __('Nenhuma conta com esse e-mail ou nome de usuário', 'gestao-coletiva'));
                 } else {
                     wp_send_json_success([
                         'message' => __('Membro adicionado com sucesso!', 'gestao-coletiva')

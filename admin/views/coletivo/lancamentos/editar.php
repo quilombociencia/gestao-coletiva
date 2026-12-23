@@ -13,7 +13,8 @@ if (!GC_Lancamento::pode_editar($id)) {
     wp_die(__('Você não tem permissão para editar este lançamento', 'gestao-coletiva'));
 }
 
-$autor = get_user_by('ID', $lancamento->autor_id);
+$eh_autor = (int) $lancamento->autor_id === get_current_user_id();
+$tem_serie = GC_Lancamento::tem_serie($lancamento);
 ?>
 
 <div class="wrap">
@@ -84,7 +85,7 @@ $autor = get_user_by('ID', $lancamento->autor_id);
                     <label for="valor"><?php _e('Valor', 'gestao-coletiva'); ?> *</label>
                 </th>
                 <td>
-                    <input type="number" name="valor" id="valor" value="<?php echo esc_attr($lancamento->valor); ?>" step="0.01" min="0" required class="regular-text">
+                    <input type="number" name="valor" id="valor" value="<?php echo esc_attr($lancamento->valor); ?>" step="0.01" min="0.01" required class="regular-text">
                     <p class="description"><?php _e('Valor em reais (R$)', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
@@ -96,10 +97,13 @@ $autor = get_user_by('ID', $lancamento->autor_id);
                 </th>
                 <td>
                     <label>
-                        <input type="checkbox" name="doacao_anonima" id="doacao_anonima" value="1" <?php checked($lancamento->doacao_anonima ?? false); ?>>
+                        <input type="checkbox" name="doacao_anonima" id="doacao_anonima" value="1" <?php checked($lancamento->doacao_anonima ?? false); ?> <?php disabled(!$eh_autor); ?>>
                         <?php _e('Não mostrar nome do autor publicamente', 'gestao-coletiva'); ?>
                     </label>
-                    <div id="aviso-limite-anonimo" class="notice" style="margin-top: 10px; padding: 10px;">
+                    <?php if (!$eh_autor): ?>
+                    <p class="description"><?php _e('Só quem doou pode mudar esta opção.', 'gestao-coletiva'); ?></p>
+                    <?php endif; ?>
+                    <div id="aviso-limite-anonimo" class="notice" style="display: none; margin-top: 10px; padding: 10px;">
                         <p id="texto-aviso-limite"></p>
                     </div>
                 </td>
@@ -111,16 +115,15 @@ $autor = get_user_by('ID', $lancamento->autor_id);
                     <label for="recorrencia"><?php _e('Recorrência', 'gestao-coletiva'); ?></label>
                 </th>
                 <td>
-                    <select name="recorrencia" id="recorrencia">
+                    <select name="recorrencia" id="recorrencia" <?php disabled($tem_serie); ?>>
                         <option value="unica" <?php selected($lancamento->recorrencia, 'unica'); ?>><?php _e('Única', 'gestao-coletiva'); ?></option>
                         <option value="mensal" <?php selected($lancamento->recorrencia, 'mensal'); ?>><?php _e('Mensal', 'gestao-coletiva'); ?></option>
                         <option value="trimestral" <?php selected($lancamento->recorrencia, 'trimestral'); ?>><?php _e('Trimestral', 'gestao-coletiva'); ?></option>
                         <option value="anual" <?php selected($lancamento->recorrencia, 'anual'); ?>><?php _e('Anual', 'gestao-coletiva'); ?></option>
                     </select>
-                    <?php if ($lancamento->recorrencia !== 'unica'): ?>
+                    <?php if ($tem_serie): ?>
                         <p class="description">
-                            <strong><?php _e('Atenção:', 'gestao-coletiva'); ?></strong>
-                            <?php _e('Alterar a recorrência afetará apenas este lançamento específico, não a série completa.', 'gestao-coletiva'); ?>
+                            <?php _e('A série já começou. Para mudar a recorrência, cancele a atual e crie outro lançamento.', 'gestao-coletiva'); ?>
                         </p>
                     <?php endif; ?>
                 </td>
@@ -172,7 +175,7 @@ $autor = get_user_by('ID', $lancamento->autor_id);
                             <?php echo esc_html(gc_estado_para_texto($lancamento->estado)); ?>
                         </span>
                     </p>
-                    <p><strong><?php _e('Autor:', 'gestao-coletiva'); ?></strong> <?php echo $autor ? esc_html($autor->display_name) : __('Usuário removido', 'gestao-coletiva'); ?></p>
+                    <p><strong><?php _e('Autor:', 'gestao-coletiva'); ?></strong> <?php echo esc_html(GC_Lancamento::nome_do_autor($lancamento)); ?></p>
                     <p><strong><?php _e('Data de criação:', 'gestao-coletiva'); ?></strong> <?php echo date('d/m/Y H:i', strtotime($lancamento->data_criacao)); ?></p>
                     <?php if ($lancamento->prazo_atual): ?>
                     <p><strong><?php _e('Prazo atual:', 'gestao-coletiva'); ?></strong> <?php echo date('d/m/Y H:i', strtotime($lancamento->prazo_atual)); ?></p>
@@ -225,7 +228,7 @@ jQuery(document).ready(function($) {
     });
     
     // Verificar limite de doação anônima quando valor mudar (apenas receitas)
-    <?php if ($lancamento->tipo === 'receita'): ?>
+    <?php if ($lancamento->tipo === 'receita' && $eh_autor): ?>
     $('#valor').on('input change', function() {
         verificarLimiteAnonimoEdicao();
     });

@@ -110,8 +110,8 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
                 
                 <div class="gc-pix-info">
                     <?php 
-                    $chave_pix = GC_Database::get_setting('chave_pix');
-                    $nome_beneficiario = GC_Database::get_setting('nome_beneficiario_pix');
+                    $chave_pix = GC_Database::get_setting_by_project('chave_pix', $fundo_id);
+                    $nome_beneficiario = GC_Database::get_setting_by_project('nome_beneficiario_pix', $fundo_id);
                     ?>
                     <?php if (!empty($chave_pix)): ?>
                         <p><strong><?php _e('Chave PIX:', 'gestao-coletiva'); ?></strong> <span style="font-family: monospace; background: #f1f1f1; padding: 2px 6px; border-radius: 3px;"><?php echo esc_html($chave_pix); ?></span></p>

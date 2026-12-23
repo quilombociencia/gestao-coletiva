@@ -936,7 +936,7 @@ function gc_deve_mostrar_autoria_publica($lancamento) {
     return true;
 }
 
-function gc_pode_doacao_anonima($valor_proposto, $autor_id = null, $projeto_id = null) {
+function gc_pode_doacao_anonima($valor_proposto, $autor_id = null, $projeto_id = null, $ignorar_id = 0) {
     if (!$autor_id) {
         $autor_id = get_current_user_id();
     }
@@ -952,34 +952,13 @@ function gc_pode_doacao_anonima($valor_proposto, $autor_id = null, $projeto_id =
         return false;
     }
     
-    // Verificar total de doações anônimas no mês atual
-    global $wpdb;
-    $inicio_mes = date('Y-m-01 00:00:00');
-    $fim_mes = date('Y-m-t 23:59:59');
-    
-    $table_name = $wpdb->prefix . 'gc_lancamentos';
-    
-    $total_anonimo_mes = $wpdb->get_var($wpdb->prepare(
-        "SELECT COALESCE(SUM(valor), 0) 
-         FROM $table_name 
-         WHERE autor_id = %d 
-         AND projeto_id = %d
-         AND tipo = 'receita' 
-         AND valor <= %f
-         AND data_criacao BETWEEN %s AND %s
-         AND estado != 'cancelado'",
-        $autor_id,
-        $projeto_id,
-        $limite,
-        $inicio_mes,
-        $fim_mes
-    ));
+    $total_anonimo_mes = gc_obter_total_doacoes_anonimas_mes($autor_id, $projeto_id, $ignorar_id);
     
     // Se somar o valor proposto não exceder o limite mensal, pode ser anônimo
     return ($total_anonimo_mes + $valor_proposto) <= $limite;
 }
 
-function gc_obter_total_doacoes_anonimas_mes($autor_id = null, $projeto_id = null) {
+function gc_obter_total_doacoes_anonimas_mes($autor_id = null, $projeto_id = null, $ignorar_id = 0) {
     if (!$autor_id) {
         $autor_id = get_current_user_id();
     }
@@ -989,8 +968,8 @@ function gc_obter_total_doacoes_anonimas_mes($autor_id = null, $projeto_id = nul
     }
     
     global $wpdb;
-    $inicio_mes = date('Y-m-01 00:00:00');
-    $fim_mes = date('Y-m-t 23:59:59');
+    $inicio_mes = current_time('Y-m-01 00:00:00');
+    $fim_mes = current_time('Y-m-t 23:59:59');
     $limite = GC_Permissao::limite_sem_identificacao($projeto_id);
     
     $table_name = $wpdb->prefix . 'gc_lancamentos';
@@ -1003,11 +982,13 @@ function gc_obter_total_doacoes_anonimas_mes($autor_id = null, $projeto_id = nul
          AND tipo = 'receita' 
          AND valor <= %f
          AND data_criacao BETWEEN %s AND %s
-         AND estado != 'cancelado'",
+         AND estado != 'cancelado'
+         AND id != %d",
         $autor_id,
         $projeto_id,
         $limite,
         $inicio_mes,
-        $fim_mes
+        $fim_mes,
+        $ignorar_id
     ));
 }

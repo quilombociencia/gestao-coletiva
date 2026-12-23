@@ -3,12 +3,10 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-// Obter coletivo (sempre ID 1)
-$coletivo_id = 1;
+$coletivo_id = GC_Permissao::fundo_do_pedido(array());
 $coletivo = GC_Projeto::get_by_id($coletivo_id);
 
-if (!$coletivo) {
-    // Se não existe, criar o coletivo com ID 1
+if (!$coletivo && current_user_can('manage_options')) {
     $dados_coletivo = array(
         'nome' => 'Quilombo Ciência',
         'slug' => 'quilombo-ciencia',
@@ -18,7 +16,6 @@ if (!$coletivo) {
         'objetivo_financeiro' => null
     );
     
-    // Forçar criação com ID 1
     global $wpdb;
     $projetos_table = $wpdb->prefix . 'gc_projetos';
     $dados_coletivo['data_criacao'] = current_time('mysql');
@@ -26,8 +23,9 @@ if (!$coletivo) {
     $result = $wpdb->insert($projetos_table, $dados_coletivo);
     if ($result !== false) {
         // Garantir que o coletivo é o projeto padrão
-        update_option('gc_projeto_padrao_id', 1);
-        $coletivo = GC_Projeto::get_by_id(1);
+        $coletivo_id = $wpdb->insert_id;
+        update_option('gc_projeto_padrao_id', $coletivo_id);
+        $coletivo = GC_Projeto::get_by_id($coletivo_id);
     }
 }
 
@@ -73,7 +71,7 @@ if ($coletivo) {
                     <div class="gc-projeto-meta">
                         <div class="gc-meta-item">
                             <strong><?php _e('Status:', 'gestao-coletiva'); ?></strong>
-                            <span class="gc-status gc-status-<?php echo $projeto_central->status; ?>">
+                            <span class="gc-status gc-status-<?php echo $coletivo->status; ?>">
                                 <?php echo ucfirst($coletivo->status); ?>
                             </span>
                         </div>
@@ -120,7 +118,7 @@ if ($coletivo) {
                         
                         <div class="gc-financeiro-item gc-saldo">
                             <div class="gc-valor <?php echo $resumo_financeiro->saldo_atual >= 0 ? 'gc-positivo' : 'gc-negativo'; ?>">
-                                R$ <?php echo number_format($resumo_financeiro->saldo_atual, 2, ',', '.'); ?>
+                                <?php echo gc_valor_em_reais($resumo_financeiro->saldo_atual); ?>
                             </div>
                             <div class="gc-label"><?php _e('Saldo Atual', 'gestao-coletiva'); ?></div>
                         </div>
@@ -143,7 +141,7 @@ if ($coletivo) {
                     <p><?php _e('Gerenciar receitas e despesas do coletivo', 'gestao-coletiva'); ?></p>
                 </div>
                 <div class="gc-acao-button">
-                    <a href="<?php echo admin_url('admin.php?page=gc-central-lancamentos'); ?>" class="button button-primary">
+                    <a href="<?php echo admin_url('admin.php?page=gc-lancamentos'); ?>" class="button button-primary">
                         <?php _e('Acessar', 'gestao-coletiva'); ?>
                     </a>
                 </div>
@@ -156,7 +154,7 @@ if ($coletivo) {
                     <p><?php _e('Livro caixa e relatórios financeiros detalhados', 'gestao-coletiva'); ?></p>
                 </div>
                 <div class="gc-acao-button">
-                    <a href="<?php echo admin_url('admin.php?page=gc-central-relatorios'); ?>" class="button button-primary">
+                    <a href="<?php echo admin_url('admin.php?page=gc-relatorios'); ?>" class="button button-primary">
                         <?php _e('Acessar', 'gestao-coletiva'); ?>
                     </a>
                 </div>
@@ -169,7 +167,7 @@ if ($coletivo) {
                     <p><?php _e('Gerenciar questionamentos sobre lançamentos', 'gestao-coletiva'); ?></p>
                 </div>
                 <div class="gc-acao-button">
-                    <a href="<?php echo admin_url('admin.php?page=gc-central-contestacoes'); ?>" class="button button-primary">
+                    <a href="<?php echo admin_url('admin.php?page=gc-contestacoes'); ?>" class="button button-primary">
                         <?php _e('Acessar', 'gestao-coletiva'); ?>
                     </a>
                 </div>

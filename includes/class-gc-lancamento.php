@@ -6,6 +6,8 @@ if (!defined('ABSPATH')) {
 
 class GC_Lancamento {
     
+    const RECORRENCIAS = array('unica', 'mensal', 'trimestral', 'anual');
+    
     /**
      * Quem pode lançar: receitas, qualquer pessoa, com identificação acima do limite;
      * despesas, quem tem papel para isso no fundo
@@ -21,6 +23,11 @@ class GC_Lancamento {
         
         if (!is_finite($valor) || $valor < 0.01) {
             return new WP_Error('invalid_value', 'O valor precisa ser maior que zero');
+        }
+        
+        $texto = self::verificar_textos($dados + array('descricao_curta' => ''));
+        if (is_wp_error($texto)) {
+            return $texto;
         }
         
         if ($tipo === 'despesa') {
@@ -51,6 +58,25 @@ class GC_Lancamento {
         return true;
     }
     
+    /**
+     * Descrição e recorrência, quando vierem nos dados
+     */
+    private static function verificar_textos($dados) {
+        if (isset($dados['descricao_curta']) && trim($dados['descricao_curta']) === '') {
+            return new WP_Error('invalid_description', 'Informe a descrição do lançamento');
+        }
+        
+        if (isset($dados['descricao_curta']) && mb_strlen($dados['descricao_curta']) > 255) {
+            return new WP_Error('invalid_description', 'A descrição pode ter até 255 caracteres');
+        }
+        
+        if (isset($dados['recorrencia']) && !in_array($dados['recorrencia'], self::RECORRENCIAS, true)) {
+            return new WP_Error('invalid_recurrence', 'Recorrência inválida');
+        }
+        
+        return true;
+    }
+    
     public static function criar($dados) {
         global $wpdb;
         
@@ -72,7 +98,7 @@ class GC_Lancamento {
         $numero_unico = GC_Database::generate_unique_number();
         
         $prazo_efetivacao = intval(GC_Database::get_setting_by_project('prazo_efetivacao_horas', $projeto_id));
-        $data_expiracao = date('Y-m-d H:i:s', strtotime("+{$prazo_efetivacao} hours"));
+        $data_expiracao = GC_Database::daqui_a("+{$prazo_efetivacao} hours");
         
         $recorrencia = isset($dados['recorrencia']) ? sanitize_text_field($dados['recorrencia']) : 'unica';
         $data_proxima_recorrencia = null;
@@ -133,11 +159,7 @@ class GC_Lancamento {
         ));
         
         if ($lancamento && $lancamento->anexos) {
-            error_log('GC Debug: Anexos antes decodificação: ' . $lancamento->anexos);
             $lancamento->anexos = json_decode($lancamento->anexos, true);
-            error_log('GC Debug: Anexos após decodificação: ' . print_r($lancamento->anexos, true));
-        } else {
-            error_log('GC Debug: Sem anexos ou lançamento não encontrado');
         }
         
         return $lancamento;
@@ -154,11 +176,7 @@ class GC_Lancamento {
         ));
         
         if ($lancamento && $lancamento->anexos) {
-            error_log('GC Debug: Anexos antes decodificação: ' . $lancamento->anexos);
             $lancamento->anexos = json_decode($lancamento->anexos, true);
-            error_log('GC Debug: Anexos após decodificação: ' . print_r($lancamento->anexos, true));
-        } else {
-            error_log('GC Debug: Sem anexos ou lançamento não encontrado');
         }
         
         return $lancamento;
@@ -192,8 +210,21 @@ class GC_Lancamento {
             $params[] = $filtros['autor_id'];
         }
         
+        // Procurar pelo nome de alguém não pode revelar as doações anônimas dessa pessoa
+        if (!empty($filtros['sem_anonimas'])) {
+            $where[] = "(tipo = 'despesa' OR doacao_anonima = 0)";
+        }
+        
+        if (isset($filtros['serie'])) {
+            $where[] = '(id = %d OR lancamento_pai_id = %d)';
+            $params[] = $filtros['serie'];
+            $params[] = $filtros['serie'];
+        }
+        
         // Filtro por projeto (padrão: projeto padrão para compatibilidade)
-        if (isset($filtros['projeto_id'])) {
+        if (isset($filtros['projetos'])) {
+            $where[] = 'projeto_id IN (' . (implode(',', array_map('intval', $filtros['projetos'])) ?: '0') . ')';
+        } elseif (isset($filtros['projeto_id'])) {
             $where[] = 'projeto_id = %d';
             $params[] = $filtros['projeto_id'];
         } elseif (!isset($filtros['todos_projetos']) || !$filtros['todos_projetos']) {
@@ -229,9 +260,7 @@ class GC_Lancamento {
         
         foreach ($lancamentos as $lancamento) {
             if ($lancamento->anexos) {
-                error_log('GC Debug listar(): ID ' . $lancamento->id . ' - Anexos antes: ' . $lancamento->anexos);
                 $lancamento->anexos = json_decode($lancamento->anexos, true);
-                error_log('GC Debug listar(): ID ' . $lancamento->id . ' - Anexos depois: ' . print_r($lancamento->anexos, true));
             }
         }
         
@@ -252,19 +281,19 @@ class GC_Lancamento {
                 
             case 'em_contestacao':
                 $prazo_resposta = intval(GC_Database::get_setting('prazo_resposta_contestacao_horas'));
-                $update_data['prazo_atual'] = date('Y-m-d H:i:s', strtotime("+{$prazo_resposta} hours"));
+                $update_data['prazo_atual'] = GC_Database::daqui_a("+{$prazo_resposta} hours");
                 $update_data['tipo_prazo'] = 'resposta_contestacao';
                 break;
                 
             case 'confirmado':
                 $prazo_analise = intval(GC_Database::get_setting('prazo_analise_resposta_horas'));
-                $update_data['prazo_atual'] = date('Y-m-d H:i:s', strtotime("+{$prazo_analise} hours"));
+                $update_data['prazo_atual'] = GC_Database::daqui_a("+{$prazo_analise} hours");
                 $update_data['tipo_prazo'] = 'analise_resposta';
                 break;
                 
             case 'em_disputa':
                 $prazo_publicacao = intval(GC_Database::get_setting('prazo_publicacao_disputa_horas'));
-                $update_data['prazo_atual'] = date('Y-m-d H:i:s', strtotime("+{$prazo_publicacao} hours"));
+                $update_data['prazo_atual'] = GC_Database::daqui_a("+{$prazo_publicacao} hours");
                 $update_data['tipo_prazo'] = 'publicacao_disputa';
                 break;
         }
@@ -354,6 +383,31 @@ class GC_Lancamento {
         return $user_id && ((int) $lancamento->autor_id === $user_id || GC_Permissao::pode('administrar', $lancamento->projeto_id, $user_id));
     }
     
+    /**
+     * Nome de quem lançou, como a pessoa conectada pode ver: a doação anônima só mostra
+     * o nome a quem doou e a quem administra o fundo
+     */
+    public static function nome_do_autor($lancamento) {
+        if (!gc_deve_mostrar_autoria_publica($lancamento) && (!$lancamento->autor_id || !self::eh_autor_ou_administra($lancamento))) {
+            return __('Anônimo', 'gestao-coletiva');
+        }
+        
+        $autor = get_user_by('ID', $lancamento->autor_id);
+        return $autor ? $autor->display_name : __('Usuário removido', 'gestao-coletiva');
+    }
+    
+    /**
+     * Já existem outros lançamentos na mesma série de recorrência?
+     */
+    public static function tem_serie($lancamento) {
+        global $wpdb;
+        
+        return $lancamento->lancamento_pai_id || $wpdb->get_var($wpdb->prepare(
+            "SELECT 1 FROM {$wpdb->prefix}gc_lancamentos WHERE lancamento_pai_id = %d LIMIT 1",
+            $lancamento->id
+        ));
+    }
+    
     public static function pode_editar($id, $user_id = null) {
         if (!$user_id) {
             $user_id = get_current_user_id();
@@ -400,7 +454,11 @@ class GC_Lancamento {
         return in_array($lancamento->estado, array('previsto'));
     }
     
-    public static function atualizar($id, $dados) {
+    /**
+     * $motivo e $contestacao_id vão para o histórico. Em 'anexos' vem a lista completa,
+     * já sem os removidos
+     */
+    public static function atualizar($id, $dados, $motivo = 'edicao_direta', $contestacao_id = null) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_lancamentos';
@@ -428,6 +486,16 @@ class GC_Lancamento {
             return new WP_Error('invalid_value', 'O valor precisa ser maior que zero');
         }
         
+        $texto = self::verificar_textos($dados);
+        if (is_wp_error($texto)) {
+            return $texto;
+        }
+        
+        $muda_recorrencia = isset($dados['recorrencia']) && $dados['recorrencia'] !== $lancamento->recorrencia;
+        if ($muda_recorrencia && self::tem_serie($lancamento)) {
+            return new WP_Error('series_exists', 'A recorrência não muda depois que a série começou. Cancele a recorrência e crie outro lançamento.');
+        }
+        
         // Preparar dados para atualização
         $update_data = array();
         
@@ -451,33 +519,21 @@ class GC_Lancamento {
             $update_data['recorrencia'] = sanitize_text_field($dados['recorrencia']);
         }
         
-        // Processar anexos se fornecidos
-        if (isset($dados['anexos'])) {
-            $anexos_atuais = is_array($lancamento->anexos) ? $lancamento->anexos : array();
-            
-            // Remover anexos marcados para remoção
-            if (isset($dados['remover_anexos']) && is_array($dados['remover_anexos'])) {
-                foreach ($dados['remover_anexos'] as $index) {
-                    $index = intval($index);
-                    if (isset($anexos_atuais[$index])) {
-                        // Tentar remover o arquivo do servidor
-                        $file_path = str_replace(site_url(), ABSPATH, $anexos_atuais[$index]);
-                        if (file_exists($file_path)) {
-                            wp_delete_file($file_path);
-                        }
-                        unset($anexos_atuais[$index]);
-                    }
-                }
-                // Reindexar o array
-                $anexos_atuais = array_values($anexos_atuais);
+        if ($muda_recorrencia) {
+            $proxima = self::calcular_proxima_recorrencia($lancamento->data_criacao, $dados['recorrencia']);
+            while ($proxima && $proxima <= current_time('mysql')) {
+                $proxima = self::calcular_proxima_recorrencia($proxima, $dados['recorrencia']);
             }
-            
-            // Adicionar novos anexos
-            if (is_array($dados['anexos']) && !empty($dados['anexos'])) {
-                $anexos_atuais = array_merge($anexos_atuais, $dados['anexos']);
-            }
-            
-            $update_data['anexos'] = json_encode($anexos_atuais);
+            $update_data['recorrencia_ativa'] = $proxima ? 1 : 0;
+            $update_data['data_proxima_recorrencia'] = $proxima;
+        }
+        
+        if (isset($dados['doacao_anonima'])) {
+            $update_data['doacao_anonima'] = $dados['doacao_anonima'] ? 1 : 0;
+        }
+        
+        if (array_key_exists('anexos', $dados)) {
+            $update_data['anexos'] = $dados['anexos'] ? json_encode(array_values($dados['anexos'])) : null;
         }
         
         // Se não há dados para atualizar, retornar erro
@@ -485,30 +541,18 @@ class GC_Lancamento {
             return new WP_Error('no_data', 'Nenhum dado fornecido para atualização');
         }
         
-        // Registrar alterações no histórico antes de atualizar
-        foreach ($update_data as $campo => $valor_novo) {
-            if (in_array($campo, ['tipo', 'valor', 'descricao_curta', 'descricao_detalhada'])) {
-                $valor_anterior = $lancamento->$campo;
-                if ($valor_anterior != $valor_novo) {
-                    self::registrar_alteracao($id, $campo, $valor_anterior, $valor_novo);
-                }
-            }
-        }
-        
-        // Atualizar no banco de dados
-        $result = $wpdb->update(
-            $table_name,
-            $update_data,
-            array('id' => $id),
-            array('%s', '%s', '%s', '%f', '%s', '%s'), // Formats para os dados
-            array('%d') // Format para o ID
-        );
+        $result = $wpdb->update($table_name, $update_data, array('id' => $id));
         
         if ($result === false) {
             return new WP_Error('db_error', 'Erro ao atualizar lançamento no banco de dados');
         }
         
-        error_log('GC Debug: Lançamento ' . $id . ' atualizado com sucesso. Dados: ' . print_r($update_data, true));
+        // Só entra no histórico o que foi gravado
+        foreach (array('tipo', 'valor', 'descricao_curta', 'descricao_detalhada') as $campo) {
+            if (isset($update_data[$campo]) && $lancamento->$campo != $update_data[$campo]) {
+                self::registrar_alteracao($id, $campo, $lancamento->$campo, $update_data[$campo], $motivo, $contestacao_id);
+            }
+        }
         
         return true;
     }

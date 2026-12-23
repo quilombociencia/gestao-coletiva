@@ -24,7 +24,7 @@ if ($action === 'editar' && $editar_id > 0) {
 } else {
     $projeto_selecionado_id = isset($_GET['projeto_id']) ? intval($_GET['projeto_id']) : get_option('gc_projeto_padrao_id', 1);
 }
-$projeto_selecionado = GC_Projeto::get_by_id($projeto_selecionado_id);
+$projeto_selecionado = GC_Projeto::se_puder_ver(GC_Projeto::get_by_id($projeto_selecionado_id));
 
 // Verificar permissões para o projeto selecionado
 $pode_admin_projeto = $is_admin || GC_Projeto::user_can('admin', $projeto_selecionado_id);
@@ -130,7 +130,7 @@ $pode_criar_projeto = $is_admin || current_user_can('publish_posts');
             <div class="gc-card saldo">
                 <h4><?php _e('Saldo Atual', 'gestao-coletiva'); ?></h4>
                 <span class="gc-value <?php echo $resumo->saldo_atual >= 0 ? 'positive' : 'negative'; ?>">
-                    R$ <?php echo number_format($resumo->saldo_atual, 2, ',', '.'); ?>
+                    <?php echo gc_valor_em_reais($resumo->saldo_atual); ?>
                 </span>
             </div>
         </div>
@@ -420,7 +420,9 @@ jQuery(document).ready(function($) {
         $('#gc-modal-projeto').show();
     });
     
-    // Editar projeto (implementação completa mais abaixo)
+    <?php if ($action === 'criar' && $pode_criar_projeto): ?>
+    $('#gc-novo-projeto').trigger('click');
+    <?php endif; ?>
     
     // Fechar modal
     $('.gc-modal-close, .gc-modal-cancel').on('click', function() {

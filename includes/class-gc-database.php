@@ -289,6 +289,14 @@ class GC_Database {
         }
     }
     
+    /**
+     * Data e hora do site somadas a um prazo, como "+24 hours". As datas do banco estão
+     * no fuso do site; strtotime() usa UTC e adiantaria ou atrasaria os prazos
+     */
+    public static function daqui_a($prazo) {
+        return current_datetime()->modify($prazo)->format('Y-m-d H:i:s');
+    }
+    
     public static function get_setting($key) {
         global $wpdb;
         
@@ -385,6 +393,11 @@ class GC_Database {
                 ));
                 
                 $wpdb->query($wpdb->prepare(
+                    "DELETE FROM {$wpdb->prefix}gc_historico_edicoes WHERE lancamento_id IN ($placeholders)",
+                    ...$lancamentos_ids
+                ));
+                
+                $wpdb->query($wpdb->prepare(
                     "DELETE FROM $lancamentos_table WHERE id IN ($placeholders)",
                     ...$lancamentos_ids
                 ));
@@ -411,6 +424,7 @@ class GC_Database {
         }
         
         $tables = array(
+            $wpdb->prefix . 'gc_historico_edicoes',
             $wpdb->prefix . 'gc_contestacoes',
             $wpdb->prefix . 'gc_lancamentos',
             $wpdb->prefix . 'gc_relatorios',
@@ -426,7 +440,10 @@ class GC_Database {
                 $count = $wpdb->get_var("SELECT COUNT(*) FROM $table");
                 $total_registros += intval($count);
                 
-                $wpdb->query("TRUNCATE TABLE $table");
+                // TRUNCATE encerraria a transação
+                if ($wpdb->query("DELETE FROM $table") === false) {
+                    throw new Exception($wpdb->last_error);
+                }
             }
             
             self::insert_default_settings();

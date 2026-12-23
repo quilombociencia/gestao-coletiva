@@ -1,9 +1,12 @@
 <?php
-$numero = isset($_GET['numero']) ? sanitize_text_field($_GET['numero']) : '';
+$numero = isset($_GET['numero']) ? sanitize_text_field(wp_unslash($_GET['numero'])) : '';
 $lancamento = null;
 
 if (!empty($numero)) {
-    $lancamento = GC_Lancamento::obter_por_numero($numero);
+    $lancamento = GC_Lancamento::obter_por_numero(strtoupper(trim($numero, " #")));
+    if ($lancamento && !GC_Permissao::pode('ver', $lancamento->projeto_id)) {
+        $lancamento = null;
+    }
 }
 ?>
 
@@ -143,7 +146,6 @@ if (!empty($numero)) {
                     <ul>
                         <li><?php _e('Certifique-se de que o número está no formato correto (ex: GC2024000001)', 'gestao-coletiva'); ?></li>
                         <li><?php _e('Verifique se não há espaços em branco no início ou fim do número', 'gestao-coletiva'); ?></li>
-                        <li><?php _e('O número é case-sensitive, use letras maiúsculas', 'gestao-coletiva'); ?></li>
                         <li>
                             <a href="<?php echo admin_url('admin.php?page=gc-lancamentos'); ?>">
                                 <?php _e('Ver todos os lançamentos', 'gestao-coletiva'); ?>

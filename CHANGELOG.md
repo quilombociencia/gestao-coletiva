@@ -25,6 +25,19 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Tudo que restava do Kanboard, que não faz mais parte do ecossistema. A coluna `kanboard_project_id` deixa de ser criada; onde já existe, fica sem uso
 
 ### Corrigido
+- Telas do administrador: links de lançamentos, relatórios e contestações abriam "sem permissão"
+- Fundo privado não aparece mais para outras contas na tela Projetos, na busca e no Coletivo
+- Doação anônima: o nome só aparece para quem doou e para quem administra o fundo
+- Editar um lançamento não duplica os anexos, remove os marcados e grava a opção "anônima" e a recorrência
+- Contestação procedente com correção: se quem contestou aceitar, o lançamento volta ao saldo com os dados corrigidos
+- A janela do resultado da votação descreve o efeito certo sobre o lançamento
+- O painel soma e lista todos os projetos que a pessoa pode ver
+- Aspas não ganham mais barras ao salvar; os prazos seguem o fuso do site
+- O PIX mostrado ao lançar é o do projeto escolhido
+- Descrição, recorrência, prazos, membros, projetos e respostas a contestações são conferidos antes de gravar
+- Funcionam: excluir relatório, membros, série de recorrência, novo projeto pelo painel e cancelar contestação
+- "Efetivar" na lista e "Processar Vencimentos" não executam mais duas vezes
+- "Apagar todos os dados" também limpa o histórico de edições e informa o que é mantido
 - O relatório de previsão do administrador não abria: a tela tinha mudado de pasta
 - Páginas e shortcodes de um projeto privado abriam para qualquer visitante
 - A verificação de certificado e as contestações revelavam quem doou como anônimo; despesas e projetos privados também eram certificados

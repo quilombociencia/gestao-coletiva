@@ -7,8 +7,18 @@ if (isset($_GET['tipo']) && !empty($_GET['tipo'])) {
 if (isset($_GET['estado']) && !empty($_GET['estado'])) {
     $filtros['estado'] = sanitize_text_field($_GET['estado']);
 }
-if (isset($_GET['autor_id']) && !empty($_GET['autor_id'])) {
+if (isset($_GET['autor_id']) && intval($_GET['autor_id']) > 0) {
     $filtros['autor_id'] = intval($_GET['autor_id']);
+    if ($filtros['autor_id'] !== get_current_user_id() && !GC_Permissao::pode('administrar', $fundo_id)) {
+        $filtros['sem_anonimas'] = true;
+    }
+}
+
+$serie = isset($_GET['serie']) ? GC_Lancamento::obter(intval($_GET['serie'])) : null;
+if ($serie && GC_Permissao::pode('ver', $serie->projeto_id)) {
+    $fundo_id = (int) $serie->projeto_id;
+    $filtros['projeto_id'] = $fundo_id;
+    $filtros['serie'] = (int) ($serie->lancamento_pai_id ?: $serie->id);
 }
 
 $lancamentos = GC_Lancamento::listar($filtros);
@@ -23,6 +33,10 @@ $lancamentos = GC_Lancamento::listar($filtros);
     </h1>
     
     <?php GC_Permissao::seletor('gc-lancamentos'); ?>
+    
+    <?php if (isset($filtros['serie'])): ?>
+    <p><strong><?php printf(esc_html__('Série de recorrência do lançamento #%s', 'gestao-coletiva'), esc_html($serie->numero_unico)); ?></strong></p>
+    <?php endif; ?>
     
     <!-- Filtros -->
     <div class="gc-filtros">
@@ -84,8 +98,7 @@ $lancamentos = GC_Lancamento::listar($filtros);
         </thead>
         <tbody>
             <?php foreach ($lancamentos as $lancamento): 
-                $autor = get_user_by('ID', $lancamento->autor_id);
-                $prazo_vencido = strtotime($lancamento->prazo_atual) < time();
+                $prazo_vencido = $lancamento->prazo_atual < current_time('mysql');
                 $contador_contestacoes = GC_Lancamento::contar_contestacoes($lancamento->id);
             ?>
             <tr>
@@ -115,7 +128,7 @@ $lancamentos = GC_Lancamento::listar($filtros);
                         </small>
                     <?php endif; ?>
                 </td>
-                <td><?php echo $autor ? esc_html($autor->display_name) : __('Usuário removido', 'gestao-coletiva'); ?></td>
+                <td><?php echo esc_html(GC_Lancamento::nome_do_autor($lancamento)); ?></td>
                 <td><?php echo date('d/m/Y H:i', strtotime($lancamento->data_criacao)); ?></td>
                 <td>
                     <?php if ($lancamento->estado != 'efetivado' && $lancamento->estado != 'cancelado' && $lancamento->estado != 'aceito'): ?>
@@ -174,35 +187,3 @@ $lancamentos = GC_Lancamento::listar($filtros);
     <?php endif; ?>
 </div>
 
-<script type="text/javascript">
-jQuery(document).ready(function($) {
-    $('.gc-atualizar-estado').on('click', function() {
-        var button = $(this);
-        var id = button.data('id');
-        var estado = button.data('estado');
-        
-        if (confirm('<?php _e('Tem certeza que deseja alterar o estado deste lançamento?', 'gestao-coletiva'); ?>')) {
-            $.ajax({
-                url: ajaxurl,
-                type: 'POST',
-                data: {
-                    action: 'gc_atualizar_estado',
-                    id: id,
-                    estado: estado,
-                    nonce: gc_ajax.nonce
-                },
-                success: function(response) {
-                    if (response.success) {
-                        location.reload();
-                    } else {
-                        alert(response.data);
-                    }
-                },
-                error: function() {
-                    alert('<?php _e('Erro ao processar solicitação', 'gestao-coletiva'); ?>');
-                }
-            });
-        }
-    });
-});
-</script>

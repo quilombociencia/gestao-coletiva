@@ -4,7 +4,8 @@ if (!defined('ABSPATH')) {
 }
 
 $action = isset($_GET['gc_action']) ? sanitize_text_field($_GET['gc_action']) : '';
-$numero = isset($_GET['numero']) ? sanitize_text_field($_GET['numero']) : '';
+$numero = isset($_GET['numero']) ? strtoupper(preg_replace('/[^a-zA-Z0-9]/', '', (string) $_GET['numero'])) : '';
+$lancamento = null;
 
 if ($action === 'ver' && !empty($numero)) {
     $lancamento = GC_Lancamento::obter_por_numero($numero);
@@ -110,10 +111,10 @@ if ($action === 'ver' && !empty($numero)) {
                 </div>
                 
                 <!-- Informações PIX para doações -->
-                <?php if ($lancamento->tipo === 'receita'): ?>
+                <?php if ($lancamento->tipo === 'receita' && $lancamento->estado === 'previsto'): ?>
                     <?php 
-                    $chave_pix = GC_Database::get_setting('chave_pix');
-                    $nome_beneficiario = GC_Database::get_setting('nome_beneficiario_pix');
+                    $chave_pix = GC_Database::get_setting_by_project('chave_pix', $lancamento->projeto_id);
+                    $nome_beneficiario = GC_Database::get_setting_by_project('nome_beneficiario_pix', $lancamento->projeto_id);
                     if (!empty($chave_pix)): 
                     ?>
                     <div class="gc-pix-container">
@@ -122,7 +123,7 @@ if ($action === 'ver' && !empty($numero)) {
                             <div class="gc-pix-dados">
                                 <div class="gc-pix-item">
                                     <label><?php _e('Chave PIX:', 'gestao-coletiva'); ?></label>
-                                    <span class="gc-chave-pix" onclick="navigator.clipboard.writeText(this.textContent); alert('Chave PIX copiada!')" style="cursor: pointer; background: #f1f1f1; padding: 5px 8px; border-radius: 3px;"><?php echo esc_html($chave_pix); ?></span>
+                                    <span class="gc-chave-pix" data-copiar="<?php echo esc_attr($chave_pix); ?>" style="cursor: pointer; background: #f1f1f1; padding: 5px 8px; border-radius: 3px;"><?php echo esc_html($chave_pix); ?></span>
                                 </div>
                                 <?php if (!empty($nome_beneficiario)): ?>
                                 <div class="gc-pix-item">
@@ -195,7 +196,7 @@ if ($action === 'ver' && !empty($numero)) {
                         </button>
                     <?php endif; ?>
                     
-                    <?php if ($contador_contestacoes > 0): ?>
+                    <?php if ($contador_contestacoes > 0 && is_user_logged_in()): ?>
                         <button type="button" class="gc-btn gc-btn-outline gc-ver-contestacoes-publico" data-id="<?php echo $lancamento->id; ?>">
                             <span class="gc-icon">📋</span>
                             <?php _e('Ver Contestações', 'gestao-coletiva'); ?> (<?php echo $contador_contestacoes; ?>)
@@ -203,16 +204,9 @@ if ($action === 'ver' && !empty($numero)) {
                     <?php endif; ?>
                     
                     <?php if (!empty($lancamento->anexos) && is_array($lancamento->anexos) && count($lancamento->anexos) > 0): ?>
-                        <button type="button" class="gc-btn gc-btn-outline gc-ver-anexos" data-anexos='<?php echo json_encode($lancamento->anexos); ?>'>
+                        <button type="button" class="gc-btn gc-btn-outline gc-ver-anexos" data-anexos="<?php echo esc_attr(wp_json_encode($lancamento->anexos)); ?>">
                             <span class="gc-icon">📎</span>
                             <?php _e('Ver Anexos', 'gestao-coletiva'); ?>
-                        </button>
-                    <?php endif; ?>
-                    
-                    <?php if (GC_Lancamento::pode_editar($lancamento->id)): ?>
-                        <button type="button" class="gc-btn gc-btn-outline gc-editar-lancamento" data-id="<?php echo $lancamento->id; ?>">
-                            <span class="gc-icon">✏️</span>
-                            <?php _e('Editar', 'gestao-coletiva'); ?>
                         </button>
                     <?php endif; ?>
                 </div>
@@ -222,6 +216,11 @@ if ($action === 'ver' && !empty($numero)) {
     <?php else: ?>
         <!-- Interface para buscar/criar lançamentos -->
         <div class="gc-lancamentos-interface">
+            <?php if ($action === 'ver' && $numero !== ''): ?>
+            <div class="gc-notice gc-notice-error">
+                <?php echo esc_html(sprintf(__('Lançamento %s não encontrado.', 'gestao-coletiva'), $numero)); ?>
+            </div>
+            <?php endif; ?>
             <div class="gc-header">
                 <h2><?php _e('Lançamentos', 'gestao-coletiva'); ?></h2>
                 <p><?php _e('Registre doações, consulte lançamentos existentes ou gerencie suas contribuições.', 'gestao-coletiva'); ?></p>
@@ -233,7 +232,7 @@ if ($action === 'ver' && !empty($numero)) {
                     <div class="gc-opcao-icon">💰</div>
                     <h3><?php _e('Incluir Fundos', 'gestao-coletiva'); ?></h3>
                     <p><?php _e('Registre uma doação pontual ou recorrente via PIX', 'gestao-coletiva'); ?></p>
-                    <button type="button" class="gc-btn gc-btn-primary gc-btn-incluir-fundos">
+                    <button type="button" class="gc-btn gc-btn-primary gc-btn-acao" data-tipo="receita">
                         <?php _e('Fazer Doação', 'gestao-coletiva'); ?>
                     </button>
                 </div>
@@ -243,7 +242,7 @@ if ($action === 'ver' && !empty($numero)) {
                     <div class="gc-opcao-icon">📝</div>
                     <h3><?php _e('Incluir Despesa', 'gestao-coletiva'); ?></h3>
                     <p><?php _e('Registre um gasto do projeto com comprovantes', 'gestao-coletiva'); ?></p>
-                    <button type="button" class="gc-btn gc-btn-primary gc-btn-incluir-despesa">
+                    <button type="button" class="gc-btn gc-btn-primary gc-btn-acao" data-tipo="despesa">
                         <?php _e('Registrar Gasto', 'gestao-coletiva'); ?>
                     </button>
                 </div>
@@ -317,172 +316,3 @@ if ($action === 'ver' && !empty($numero)) {
         </div>
     <?php endif; ?>
 </div>
-
-<script type="text/javascript">
-jQuery(document).ready(function($) {
-    // Buscar lançamento
-    $('#gc-form-buscar').on('submit', function(e) {
-        e.preventDefault();
-        var numero = $('#numero-lancamento').val();
-        if (numero) {
-            var currentUrl = window.location.href.split('?')[0];
-            window.location.href = currentUrl + '?gc_action=ver&numero=' + encodeURIComponent(numero);
-        }
-    });
-    
-    // Incluir fundos
-    $('.gc-btn-incluir-fundos').on('click', function() {
-        // Redirecionar ou abrir modal para criar lançamento tipo receita
-        gc_criar_lancamento('receita');
-    });
-    
-    // Incluir despesa
-    $('.gc-btn-incluir-despesa').on('click', function() {
-        // Redirecionar ou abrir modal para criar lançamento tipo despesa  
-        gc_criar_lancamento('despesa');
-    });
-    
-    // Atualizar contador de prazo
-    if ($('.gc-contador-prazo').length) {
-        function atualizarContador() {
-            $('.gc-contador-prazo').each(function() {
-                var prazo = new Date($(this).data('prazo')).getTime();
-                var agora = new Date().getTime();
-                var diferenca = prazo - agora;
-                
-                if (diferenca > 0) {
-                    var dias = Math.floor(diferenca / (1000 * 60 * 60 * 24));
-                    var horas = Math.floor((diferenca % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-                    var minutos = Math.floor((diferenca % (1000 * 60 * 60)) / (1000 * 60));
-                    
-                    var texto = '';
-                    if (dias > 0) texto += dias + 'd ';
-                    if (horas > 0) texto += horas + 'h ';
-                    texto += minutos + 'min';
-                    
-                    $(this).find('.gc-tempo-restante').text(texto).removeClass('gc-vencido');
-                } else {
-                    $(this).find('.gc-tempo-restante').text('<?php _e("Vencido", "gestao-coletiva"); ?>').addClass('gc-vencido');
-                }
-            });
-        }
-        
-        atualizarContador();
-        setInterval(atualizarContador, 60000); // Atualizar a cada minuto
-    }
-    
-    // Ver contestações de um lançamento (público)
-    $(document).on('click', '.gc-ver-contestacoes-publico', function() {
-        var lancamentoId = $(this).data('id');
-        gc_abrir_modal_lista_contestacoes_publico(lancamentoId);
-    });
-    
-    function gc_criar_lancamento(tipo) {
-        // Abrir modal para criar lançamento em vez de redirecionar
-        gc_abrir_modal_lancamento_simples(tipo);
-    }
-    
-    // Sistema de modal simples para views públicas
-    function gc_abrir_modal_publico(content) {
-        var $modal = $('<div class="gc-modal-overlay-publico">').css({
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            width: '100%',
-            height: '100%',
-            backgroundColor: 'rgba(0, 0, 0, 0.7)',
-            zIndex: 999999,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-        });
-        
-        var $modalContent = $('<div class="gc-modal-content-publico">').css({
-            backgroundColor: 'white',
-            padding: '20px',
-            borderRadius: '8px',
-            maxWidth: '90%',
-            maxHeight: '90%',
-            overflow: 'auto',
-            position: 'relative'
-        }).html(content);
-        
-        $modal.append($modalContent);
-        $('body').append($modal);
-        
-        // Fechar ao clicar fora do modal
-        $modal.on('click', function(e) {
-            if (e.target === this) {
-                gc_fechar_modal_publico();
-            }
-        });
-        
-        // Fechar com ESC
-        $(document).on('keydown.gc-modal', function(e) {
-            if (e.keyCode === 27) {
-                gc_fechar_modal_publico();
-            }
-        });
-    }
-    
-    function gc_fechar_modal_publico() {
-        $('.gc-modal-overlay-publico').remove();
-        $(document).off('keydown.gc-modal');
-    }
-    
-    function gc_abrir_modal_lista_contestacoes_publico(lancamentoId) {
-        $.ajax({
-            url: gc_ajax.ajax_url,
-            type: 'POST',
-            data: {
-                action: 'gc_listar_contestacoes_lancamento',
-                lancamento_id: lancamentoId,
-                nonce: gc_ajax.nonce
-            },
-            success: function(response) {
-                if (response.success) {
-                    var dados = response.data;
-                    var html = '<div class="gc-modal-lista-contestacoes-publico">';
-                    html += '<h3>Contestações do Lançamento #' + dados.lancamento.numero_unico + '</h3>';
-                    
-                    if (dados.contestacoes.length > 0) {
-                        html += '<table style="width: 100%; border-collapse: collapse; margin: 15px 0;">';
-                        html += '<thead><tr style="background: #f1f1f1;">';
-                        html += '<th style="padding: 10px; border: 1px solid #ddd; text-align: left;">Tipo</th>';
-                        html += '<th style="padding: 10px; border: 1px solid #ddd; text-align: left;">Estado</th>';
-                        html += '<th style="padding: 10px; border: 1px solid #ddd; text-align: left;">Data</th>';
-                        html += '<th style="padding: 10px; border: 1px solid #ddd; text-align: left;">Descrição</th>';
-                        html += '</tr></thead>';
-                        html += '<tbody>';
-                        
-                        dados.contestacoes.forEach(function(contestacao) {
-                            html += '<tr>';
-                            html += '<td style="padding: 10px; border: 1px solid #ddd;">' + contestacao.tipo + '</td>';
-                            html += '<td style="padding: 10px; border: 1px solid #ddd;"><span class="gc-badge gc-contestacao-' + contestacao.estado + '">' + contestacao.estado.replace(/_/g, ' ') + '</span></td>';
-                            html += '<td style="padding: 10px; border: 1px solid #ddd;">' + new Date(contestacao.data_criacao).toLocaleDateString('pt-BR') + '</td>';
-                            html += '<td style="padding: 10px; border: 1px solid #ddd;">' + (contestacao.descricao.length > 100 ? contestacao.descricao.substring(0, 100) + '...' : contestacao.descricao) + '</td>';
-                            html += '</tr>';
-                        });
-                        
-                        html += '</tbody></table>';
-                    } else {
-                        html += '<p>Nenhuma contestação encontrada para este lançamento.</p>';
-                    }
-                    
-                    html += '<div style="text-align: center; margin-top: 20px;">';
-                    html += '<button type="button" onclick="gc_fechar_modal_publico()" style="padding: 10px 20px; background: #0073aa; color: white; border: none; border-radius: 4px; cursor: pointer;">Fechar</button>';
-                    html += '</div>';
-                    html += '</div>';
-                    
-                    gc_abrir_modal_publico(html);
-                } else {
-                    alert('Erro: ' + response.data);
-                }
-            },
-            error: function() {
-                alert('Erro ao carregar contestações');
-            }
-        });
-    }
-});
-</script>

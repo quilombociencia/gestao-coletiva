@@ -5,6 +5,10 @@
  */
 
 // Prevenir execução direta
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+
 if (!defined('ABSPATH')) {
     define('ABSPATH', '/var/www/html/');
 }

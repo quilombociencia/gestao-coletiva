@@ -3,20 +3,21 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-$mes_atual = date('Y-m');
-$data_inicio = $mes_atual . '-01 00:00:00';
-$data_fim = date('Y-m-t 23:59:59');
+$data_inicio = current_time('Y-m-01 00:00:00');
+$data_fim = current_time('Y-m-t 23:59:59');
 
 // Obter projeto padrão ou global
 $projeto_id = get_option('gc_projeto_padrao_id', 1);
-$projeto_padrao = GC_Projeto::get_by_id($projeto_id);
+$projeto_padrao = GC_Projeto::se_puder_ver(GC_Projeto::get_by_id($projeto_id));
 
-$balanco_mes = GC_Lancamento::calcular_saldo_periodo($data_inicio, $data_fim, true, $projeto_id);
-$saldo_atual = GC_Lancamento::calcular_saldo_periodo('2000-01-01', date('Y-m-d 23:59:59'), false, $projeto_id);
+if (!$projeto_padrao) {
+    echo '<p>' . esc_html__('Projeto não encontrado.', 'gestao-coletiva') . '</p>';
+    return;
+}
 
-// Dados PIX para o projeto padrão
-$chave_pix = GC_Database::get_setting_by_project('chave_pix', $projeto_id);
-$nome_beneficiario_pix = GC_Database::get_setting_by_project('nome_beneficiario_pix', $projeto_id);
+$balanco_mes = GC_Lancamento::calcular_saldo_periodo($data_inicio, $data_fim, false, $projeto_id);
+$saldo_atual = GC_Lancamento::calcular_saldo_periodo('2000-01-01', current_time('Y-m-d 23:59:59'), false, $projeto_id);
+
 ?>
 
 <div id="gc-painel-publico" class="gc-container">
@@ -26,7 +27,7 @@ $nome_beneficiario_pix = GC_Database::get_setting_by_project('nome_beneficiario_
             <h2><?php _e('Contribua com o Projeto', 'gestao-coletiva'); ?></h2>
             <p><?php _e('Sua contribuição ajuda a manter este projeto ativo e em constante desenvolvimento. Seja parte desta iniciativa coletiva!', 'gestao-coletiva'); ?></p>
             <div class="gc-banner-actions">
-                <button type="button" class="gc-btn gc-btn-primary gc-btn-contribuir" data-tipo="receita">
+                <button type="button" class="gc-btn gc-btn-primary gc-btn-contribuir" data-tipo="receita" data-projeto-id="<?php echo $projeto_id; ?>">
                     <span class="gc-icon">💝</span>
                     <?php _e('Fazer Doação', 'gestao-coletiva'); ?>
                 </button>
@@ -46,12 +47,12 @@ $nome_beneficiario_pix = GC_Database::get_setting_by_project('nome_beneficiario_
             <div class="gc-saldo-principal">
                 <span class="gc-label"><?php _e('Saldo Atual:', 'gestao-coletiva'); ?></span>
                 <span class="gc-valor gc-saldo-valor <?php echo ($saldo_atual['saldo'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                    R$ <?php echo number_format(abs($saldo_atual['saldo']), 2, ',', '.'); ?>
+                    <?php echo gc_valor_em_reais($saldo_atual['saldo']); ?>
                 </span>
             </div>
             
             <div class="gc-balanco-mes-atual">
-                <h4><?php _e('Movimento do Mês', 'gestao-coletiva'); ?> (<?php echo date('m/Y'); ?>)</h4>
+                <h4><?php _e('Movimento do Mês', 'gestao-coletiva'); ?> (<?php echo current_time('m/Y'); ?>)</h4>
                 <div class="gc-balanco-detalhes">
                     <div class="gc-receitas">
                         <span class="gc-label"><?php _e('Entradas:', 'gestao-coletiva'); ?></span>
@@ -104,7 +105,7 @@ $nome_beneficiario_pix = GC_Database::get_setting_by_project('nome_beneficiario_
                 <div class="gc-acao-icon">📊</div>
                 <h4><?php _e('Livro Caixa', 'gestao-coletiva'); ?></h4>
                 <p><?php _e('Veja a transparência total das finanças', 'gestao-coletiva'); ?></p>
-                <a href="<?php echo home_url('/projeto/' . ($projeto_padrao ? $projeto_padrao->slug : 'padrao') . '/livro-caixa/'); ?>" class="gc-btn gc-btn-outline gc-ver-livro-caixa">
+                <a href="<?php echo home_url('/projeto/' . ($projeto_padrao->slug) . '/livro-caixa/'); ?>" class="gc-btn gc-btn-outline gc-ver-livro-caixa">
                     <?php _e('Ver Livro-Caixa', 'gestao-coletiva'); ?>
                 </a>
             </div>
@@ -119,7 +120,7 @@ $nome_beneficiario_pix = GC_Database::get_setting_by_project('nome_beneficiario_
             
             <div class="gc-stats-grid">
                 <div class="gc-stat">
-                    <span class="gc-stat-numero"><?php echo count(GC_Lancamento::listar(array('estado' => 'efetivado', 'projeto_id' => $projeto_id))); ?></span>
+                    <span class="gc-stat-numero"><?php echo count(GC_Lancamento::listar(array('estados_realizados' => true, 'projeto_id' => $projeto_id))); ?></span>
                     <span class="gc-stat-label"><?php _e('Lançamentos Confirmados', 'gestao-coletiva'); ?></span>
                 </div>
                 <div class="gc-stat">
@@ -142,7 +143,7 @@ $nome_beneficiario_pix = GC_Database::get_setting_by_project('nome_beneficiario_
                 </div>
                 <div class="gc-stat">
                     <span class="gc-stat-numero"><?php 
-                        $todas_contestacoes = GC_Contestacao::listar();
+                        $todas_contestacoes = GC_Contestacao::listar(array('projeto_id' => $projeto_id));
                         $total = count($todas_contestacoes);
                         
                         if ($total > 0) {
@@ -155,132 +156,12 @@ $nome_beneficiario_pix = GC_Database::get_setting_by_project('nome_beneficiario_
                             $porcentagem = round(($resolvidas / $total) * 100);
                             echo $porcentagem . '%';
                         } else {
-                            echo '0%';
+                            echo '—';
                         }
                     ?></span>
                     <span class="gc-stat-label"><?php _e('Contestações Resolvidas', 'gestao-coletiva'); ?></span>
-                </div>
-                <div class="gc-stat">
-                    <span class="gc-stat-numero">100%</span>
-                    <span class="gc-stat-label"><?php _e('Transparência', 'gestao-coletiva'); ?></span>
                 </div>
             </div>
         </div>
     </div>
 </div>
-
-<!-- Modal para ações -->
-<div id="gc-modal" class="gc-modal" style="display: none;">
-    <div class="gc-modal-content">
-        <span class="gc-modal-close">&times;</span>
-        <div id="gc-modal-body">
-            <!-- Conteúdo será carregado dinamicamente -->
-        </div>
-    </div>
-</div>
-
-<script type="text/javascript">
-jQuery(document).ready(function($) {
-    console.log('Painel: Inicializando handlers locais...');
-    
-    // Ver livro-caixa
-    $('.gc-ver-livro-caixa').on('click', function(e) {
-        e.preventDefault();
-        console.log('Link livro-caixa clicado');
-        // Redirecionar para livro-caixa do projeto padrão
-        window.location.href = '<?php echo home_url("/projeto/" . ($projeto_padrao ? $projeto_padrao->slug : "padrao") . "/livro-caixa/"); ?>';
-    });
-    
-    // Verificar se o sistema de modal global está disponível
-    if (typeof gc_abrir_modal !== 'function') {
-        console.log('Sistema de modal global não encontrado. Definindo handlers locais...');
-        
-        // Handlers locais apenas se o global não existir
-        $('.gc-btn-acao, .gc-btn-contribuir').on('click', function() {
-            var tipo = $(this).data('tipo');
-            console.log('Botão ação clicado:', tipo);
-            gc_abrir_modal_lancamento(tipo);
-        });
-        
-        $('.gc-btn-ver-lancamento').on('click', function() {
-            console.log('Botão consultar clicado');
-            gc_abrir_modal_buscar();
-        });
-        
-        // Fechar modal
-        $('.gc-modal-close, .gc-modal').on('click', function(e) {
-            if (e.target === this) {
-                $('#gc-modal').hide();
-            }
-        });
-    } else {
-        console.log('Sistema de modal global encontrado. Usando handlers globais.');
-    }
-    
-    function gc_abrir_modal_lancamento(tipo) {
-        var titulo = tipo === 'receita' ? '<?php _e("Fazer Doação", "gestao-coletiva"); ?>' : '<?php _e("Registrar Despesa", "gestao-coletiva"); ?>';
-        
-        var html = '<h2>' + titulo + '</h2>';
-        html += '<form id="gc-form-lancamento-publico">';
-        html += '<input type="hidden" name="tipo" value="' + tipo + '">';
-        html += '<p><label><?php _e("Descrição breve:", "gestao-coletiva"); ?><br>';
-        html += '<input type="text" name="descricao_curta" required maxlength="255" style="width: 100%;"></label></p>';
-        html += '<p><label><?php _e("Descrição detalhada:", "gestao-coletiva"); ?><br>';
-        html += '<textarea name="descricao_detalhada" rows="4" style="width: 100%;"></textarea></label></p>';
-        html += '<p><label><?php _e("Valor (R$):", "gestao-coletiva"); ?><br>';
-        html += '<input type="number" name="valor" min="0.01" step="0.01" required class="regular-text" style="width: 200px;"></label></p>';
-        
-        if (tipo === 'receita') {
-            html += '<div class="gc-instrucoes-pix">';
-            html += '<h4><?php _e("Instruções para Doação via PIX", "gestao-coletiva"); ?></h4>';
-            <?php if (!empty($chave_pix)): ?>
-                html += '<p><?php _e("Para confirmar sua doação, realize a transferência via PIX usando as informações abaixo:", "gestao-coletiva"); ?></p>';
-                html += '<div style="background: #e8f5e8; border: 1px solid #4caf50; border-radius: 4px; padding: 15px; margin: 10px 0;">';
-                html += '<p><strong><?php _e("Chave PIX:", "gestao-coletiva"); ?></strong> <span style="font-family: monospace; background: #f1f1f1; padding: 2px 6px; border-radius: 3px; cursor: pointer;" onclick="navigator.clipboard.writeText(this.textContent); alert(\'Chave PIX copiada!\')"><?php echo esc_js($chave_pix); ?></span></p>';
-                <?php if (!empty($nome_beneficiario_pix)): ?>
-                    html += '<p><strong><?php _e("Beneficiário:", "gestao-coletiva"); ?></strong> <?php echo esc_js($nome_beneficiario_pix); ?></p>';
-                <?php endif; ?>
-                html += '</div>';
-            <?php else: ?>
-                html += '<p style="color: #d63638; font-style: italic;"><?php _e("⚠️ Chave PIX não configurada. Entre em contato com a administração.", "gestao-coletiva"); ?></p>';
-            <?php endif; ?>
-            html += '<p><?php _e("Após fazer o PIX, seu lançamento ficará \'Previsto\' até ser confirmado pela administração.", "gestao-coletiva"); ?></p>';
-            html += '</div>';
-        }
-        
-        html += '<p><button type="submit" class="gc-btn gc-btn-primary">' + titulo + '</button></p>';
-        html += '</form>';
-        
-        // Usar sistema de modal global se disponível
-        if (typeof gc_abrir_modal === 'function') {
-            gc_abrir_modal(html);
-        } else {
-            // Fallback para modal local
-            $('#gc-modal-body').html(html);
-            $('#gc-modal').show();
-        }
-    }
-    
-    function gc_abrir_modal_buscar() {
-        var html = '<h2><?php _e("Consultar Lançamento", "gestao-coletiva"); ?></h2>';
-        html += '<form id="gc-form-buscar-lancamento">';
-        html += '<p><label><?php _e("Número do lançamento:", "gestao-coletiva"); ?><br>';
-        html += '<input type="text" name="numero_lancamento" placeholder="GC2024000001" required style="width: 100%;"></label></p>';
-        html += '<p><button type="submit" class="gc-btn gc-btn-primary"><?php _e("Consultar", "gestao-coletiva"); ?></button></p>';
-        html += '</form>';
-        html += '<div id="gc-resultado-busca"></div>';
-        
-        // Usar sistema de modal global se disponível
-        if (typeof gc_abrir_modal === 'function') {
-            gc_abrir_modal(html);
-        } else {
-            // Fallback para modal local
-            $('#gc-modal-body').html(html);
-            $('#gc-modal').show();
-        }
-    }
-    
-    // Handler para criar lançamento já existe no public.js global
-    // Removido para evitar duplicação
-});
-</script>

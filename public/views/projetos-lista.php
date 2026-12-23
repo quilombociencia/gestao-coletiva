@@ -25,11 +25,11 @@ $tipo_exibicao = isset($atts['tipo']) ? $atts['tipo'] : 'cards';
 // Calcular estatísticas gerais
 $total_projetos = count($projetos);
 $projetos_ativos = count(array_filter($projetos, function($p) { return $p->status === 'ativo'; }));
-$total_arrecadado = 0;
+$resumos = [];
 foreach ($projetos as $projeto) {
-    $resumo = GC_Projeto::get_financial_summary($projeto->id);
-    $total_arrecadado += $resumo->total_receitas;
+    $resumos[$projeto->id] = GC_Projeto::get_financial_summary($projeto->id);
 }
+$total_arrecadado = array_sum(array_column($resumos, 'total_receitas'));
 ?>
 
 <div class="gc-projetos-lista gc-tipo-<?php echo esc_attr($tipo_exibicao); ?>">
@@ -76,11 +76,13 @@ foreach ($projetos as $projeto) {
                     <button type="button" id="gc-clear-search" style="display: none;" title="<?php _e('Limpar busca', 'gestao-coletiva'); ?>">✕</button>
                 </div>
                 
+                <?php if (empty($atts['status'])): // com um só status na lista não há o que filtrar ?>
                 <div class="gc-filter-buttons">
                     <button class="gc-filter-btn active" data-filter="todos"><?php _e('Todos', 'gestao-coletiva'); ?></button>
                     <button class="gc-filter-btn" data-filter="ativo"><?php _e('Ativos', 'gestao-coletiva'); ?></button>
                     <button class="gc-filter-btn" data-filter="finalizado"><?php _e('Finalizados', 'gestao-coletiva'); ?></button>
                 </div>
+                <?php endif; ?>
                 
                 <div class="gc-sort-options">
                     <select id="gc-sort-projetos">
@@ -104,17 +106,19 @@ foreach ($projetos as $projeto) {
         <div class="gc-projetos-grid">
             <?php foreach ($projetos as $projeto): ?>
                 <?php
-                $resumo = GC_Projeto::get_financial_summary($projeto->id);
+                $resumo = $resumos[$projeto->id];
                 $progresso = 0;
                 if ($projeto->objetivo_financeiro && $projeto->objetivo_financeiro > 0) {
                     $progresso = ($resumo->total_receitas / $projeto->objetivo_financeiro) * 100;
                 }
                 ?>
                 
-                <div class="gc-projeto-card" data-projeto-id="<?php echo $projeto->id; ?>">
+                <div class="gc-projeto-card" data-projeto-id="<?php echo $projeto->id; ?>"
+                     data-status="<?php echo esc_attr($projeto->status); ?>"
+                     data-criacao="<?php echo esc_attr($projeto->data_criacao); ?>">
                     <div class="gc-card-header">
                         <h3 class="gc-projeto-nome">
-                            <a href="#" class="gc-ver-projeto" data-projeto-slug="<?php echo esc_attr($projeto->slug); ?>">
+                            <a href="<?php echo esc_url(home_url('/projeto/' . $projeto->slug . '/')); ?>">
                                 <?php echo esc_html($projeto->nome); ?>
                             </a>
                         </h3>
@@ -166,7 +170,7 @@ foreach ($projetos as $projeto) {
                         </div>
                         
                         <div class="gc-projeto-acoes">
-                            <a href="#" class="gc-btn gc-btn-primary gc-ver-projeto" data-projeto-slug="<?php echo esc_attr($projeto->slug); ?>">
+                            <a href="<?php echo esc_url(home_url('/projeto/' . $projeto->slug . '/')); ?>" class="gc-btn gc-btn-primary">
                                 <?php _e('Ver Projeto', 'gestao-coletiva'); ?>
                             </a>
                             
@@ -184,19 +188,6 @@ foreach ($projetos as $projeto) {
         
     <?php endif; ?>
     
-</div>
-
-<!-- Modal para visualizar projeto -->
-<div id="gc-modal-ver-projeto" class="gc-modal" style="display: none;">
-    <div class="gc-modal-content">
-        <div class="gc-modal-header">
-            <h2 id="gc-modal-projeto-titulo"></h2>
-            <span class="gc-modal-close">&times;</span>
-        </div>
-        <div class="gc-modal-body" id="gc-modal-projeto-conteudo">
-            <!-- Conteúdo carregado via AJAX -->
-        </div>
-    </div>
 </div>
 
 <style>
@@ -789,21 +780,21 @@ jQuery(document).ready(function($) {
     // Função para filtrar projetos
     function filterProjects() {
         var searchTerm = $('#gc-search-projetos').val().toLowerCase();
-        var activeFilter = $('.gc-filter-btn.active').data('filter');
+        var activeFilter = $('.gc-filter-btn.active').data('filter') || 'todos';
         var visibleCount = 0;
         
         $(todosProjetos).each(function() {
             var $projeto = $(this);
             var projectName = $projeto.find('.gc-projeto-nome a').text().toLowerCase();
             var projectDescription = $projeto.find('.gc-card-descricao p').text().toLowerCase();
-            var projectStatus = $projeto.find('.gc-projeto-status').text().toLowerCase();
+            var projectStatus = $projeto.data('status');
             
             var matchesSearch = searchTerm === '' || 
                               projectName.includes(searchTerm) || 
                               projectDescription.includes(searchTerm);
             
             var matchesFilter = activeFilter === 'todos' || 
-                              projectStatus.includes(activeFilter);
+                              projectStatus === activeFilter;
             
             if (matchesSearch && matchesFilter) {
                 $projeto.show();
@@ -841,12 +832,7 @@ jQuery(document).ready(function($) {
                     return aVal.localeCompare(bVal);
                     
                 case 'data':
-                    // Extrair ano da data de criação e ordenar
-                    aVal = $(a).find('.gc-data-criacao').text().match(/\d{4}/);
-                    bVal = $(b).find('.gc-data-criacao').text().match(/\d{4}/);
-                    aVal = aVal ? parseInt(aVal[0]) : 0;
-                    bVal = bVal ? parseInt(bVal[0]) : 0;
-                    return bVal - aVal; // Mais recentes primeiro
+                    return String($(b).data('criacao')).localeCompare(String($(a).data('criacao'))); // Mais recentes primeiro
                     
                 case 'arrecadacao':
                     aVal = parseFloat($(a).find('.gc-receitas').text().replace(/[^0-9,]/g, '').replace(',', '.')) || 0;
@@ -866,49 +852,5 @@ jQuery(document).ready(function($) {
         $grid.append($projetos);
         filterProjects(); // Reaplicar filtros após ordenação
     }
-    
-    // Ver projeto em modal ou página
-    $('.gc-ver-projeto').on('click', function(e) {
-        e.preventDefault();
-        var projetoSlug = $(this).data('projeto-slug');
-        
-        // Se estamos numa URL de projetos, navegar para página do projeto
-        if (window.location.pathname.includes('/projetos') || window.location.pathname.includes('/projeto')) {
-            window.location.href = '/projeto/' + projetoSlug + '/';
-            return;
-        }
-        
-        // Senão, mostrar modal
-        $('#gc-modal-projeto-titulo').text('Carregando...');
-        $('#gc-modal-projeto-conteudo').html('<p><?php _e("Carregando dados do projeto...", "gestao-coletiva"); ?></p>');
-        $('#gc-modal-ver-projeto').show();
-        
-        // TODO: Carregar dados via AJAX
-        setTimeout(function() {
-            $('#gc-modal-projeto-titulo').text('Projeto: ' + projetoSlug);
-            $('#gc-modal-projeto-conteudo').html('<p>Dados do projeto serão carregados aqui via AJAX.</p><p><a href="/projeto/' + projetoSlug + '/" target="_blank">Ver página completa</a></p>');
-        }, 500);
-    });
-    
-    // Contribuir para projeto
-    $('.gc-contribuir-projeto').on('click', function(e) {
-        e.preventDefault();
-        var projetoId = $(this).data('projeto-id');
-        
-        // TODO: Implementar modal de contribuição ou redirecionar
-        alert('<?php _e("Funcionalidade em desenvolvimento", "gestao-coletiva"); ?>');
-    });
-    
-    // Fechar modal
-    $('.gc-modal-close').on('click', function() {
-        $('#gc-modal-ver-projeto').hide();
-    });
-    
-    // Fechar modal clicando fora
-    $(window).on('click', function(e) {
-        if (e.target.id === 'gc-modal-ver-projeto') {
-            $('#gc-modal-ver-projeto').hide();
-        }
-    });
 });
 </script>

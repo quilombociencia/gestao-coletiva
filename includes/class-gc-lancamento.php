@@ -568,27 +568,23 @@ class GC_Lancamento {
         // Estados que permitem gerar certificado (valores confirmados/realizados)
         $estados_validos = array('efetivado', 'confirmado', 'aceito', 'retificado_comunidade');
         
-        if (!$lancamento || !in_array($lancamento->estado, $estados_validos)) {
+        if (!$lancamento || $lancamento->tipo !== 'receita' || !in_array($lancamento->estado, $estados_validos)) {
             return false;
         }
         
-        $autor = get_user_by('ID', $lancamento->autor_id);
+        // O certificado pode ser verificado por qualquer pessoa: quem doou como anônimo segue anônimo
+        $autor = gc_deve_mostrar_autoria_publica($lancamento) ? get_user_by('ID', $lancamento->autor_id) : null;
         $texto_agradecimento = GC_Database::get_setting('texto_agradecimento_certificado');
         $logo_url = GC_Database::get_setting('logo_url');
         
-        // Gerar URL para verificação do certificado
-        $verificacao_url = add_query_arg(array(
-            'verificar_certificado' => $lancamento->numero_unico
-        ), home_url());
-        
-        // Gerar QR Code usando API pública
-        $qr_code_url = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($verificacao_url);
+        $verificacao_url = add_query_arg('verificar_certificado', $lancamento->numero_unico, home_url('/verificar-certificado/'));
         
         $certificado = array(
             'numero_unico' => $lancamento->numero_unico,
             'tipo' => $lancamento->tipo,
-            'autor' => $autor->display_name,
-            'autor_email' => $autor->user_email,
+            'autor' => $autor
+                ? $autor->display_name
+                : (gc_deve_mostrar_autoria_publica($lancamento) ? __('Usuário removido', 'gestao-coletiva') : __('Anônimo', 'gestao-coletiva')),
             'descricao_curta' => $lancamento->descricao_curta,
             'descricao_detalhada' => $lancamento->descricao_detalhada,
             'valor' => $lancamento->valor,
@@ -598,13 +594,40 @@ class GC_Lancamento {
             'data_criacao' => $lancamento->data_criacao,
             'texto_agradecimento' => $texto_agradecimento,
             'logo_url' => $logo_url,
-            'qr_code_url' => $qr_code_url,
+            'qr_code_url' => self::qr_code($verificacao_url),
             'verificacao_url' => $verificacao_url,
             'organizacao' => get_bloginfo('name'),
             'site_url' => home_url()
         );
         
         return $certificado;
+    }
+    
+    /**
+     * QR Code como imagem SVG embutida, gerada aqui mesmo: nenhum serviço externo recebe o endereço
+     */
+    private static function qr_code($texto) {
+        require_once GC_PLUGIN_PATH . 'includes/lib/class-gc-qrcode.php';
+        
+        $qr = (new GC_QRcode($texto, 'M'))->getBarcodeArray();
+        if (empty($qr['bcode'])) {
+            return '';
+        }
+        
+        $caminho = '';
+        foreach ($qr['bcode'] as $y => $linha) {
+            foreach ($linha as $x => $escuro) {
+                if ($escuro) {
+                    $caminho .= 'M' . ($x + 4) . ' ' . ($y + 4) . 'h1v1h-1z';
+                }
+            }
+        }
+        
+        $lado = $qr['num_cols'] + 8;
+        return 'data:image/svg+xml;base64,' . base64_encode(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150" viewBox="0 0 ' . $lado . ' ' . $lado . '" shape-rendering="crispEdges">'
+            . '<rect width="100%" height="100%" fill="#fff"/><path d="' . $caminho . '"/></svg>'
+        );
     }
     
     public static function processar_vencimentos() {
@@ -683,55 +706,12 @@ class GC_Lancamento {
      * Processa lançamentos recorrentes que estão na data
      */
     public static function processar_recorrencias() {
-        global $wpdb;
-        
-        $table_name = $wpdb->prefix . 'gc_lancamentos';
-        $agora = current_time('mysql');
-        
-        // Buscar lançamentos recorrentes que precisam gerar nova ocorrência
-        $recorrentes = $wpdb->get_results($wpdb->prepare(
-            "SELECT * FROM $table_name 
-             WHERE recorrencia != 'unica' 
-             AND recorrencia_ativa = 1 
-             AND data_proxima_recorrencia <= %s 
-             AND data_proxima_recorrencia IS NOT NULL
-             ORDER BY data_proxima_recorrencia ASC",
-            $agora
-        ));
-        
-        $lancamentos_criados = 0;
-        
-        foreach ($recorrentes as $lancamento_original) {
-            // Determinar se este é o lançamento pai ou um filho
-            $lancamento_pai_id = $lancamento_original->lancamento_pai_id ?: $lancamento_original->id;
-            
-            // Criar novo lançamento recorrente
-            $novo_lancamento_id = self::criar_recorrencia($lancamento_original, $lancamento_pai_id);
-            
-            if ($novo_lancamento_id) {
-                $lancamentos_criados++;
-                
-                // Atualizar data da próxima recorrência no lançamento atual
-                $proxima_recorrencia = self::calcular_proxima_recorrencia(
-                    $lancamento_original->data_proxima_recorrencia, 
-                    $lancamento_original->recorrencia
-                );
-                
-                $wpdb->update(
-                    $table_name,
-                    array('data_proxima_recorrencia' => $proxima_recorrencia),
-                    array('id' => $lancamento_original->id),
-                    array('%s'),
-                    array('%d')
-                );
-            }
-        }
-        
-        return $lancamentos_criados;
+        return self::processar_recorrencias_ate_data(current_time('mysql'));
     }
     
     /**
-     * Processa recorrências até uma data específica (para relatórios futuros)
+     * Cria as ocorrências vencidas até a data, uma por série e período. Grava no banco:
+     * para mostrar o futuro numa página, use projetar_recorrencias
      */
     public static function processar_recorrencias_ate_data($data_limite) {
         global $wpdb;
@@ -804,6 +784,58 @@ class GC_Lancamento {
         }
         
         return $lancamentos_criados;
+    }
+    
+    /**
+     * Ocorrências futuras das doações e despesas recorrentes de um fundo, só para exibir:
+     * nada é gravado. As que já existem no banco ficam de fora.
+     */
+    public static function projetar_recorrencias($data_inicio, $data_fim, $projeto_id) {
+        global $wpdb;
+        
+        $table_name = $wpdb->prefix . 'gc_lancamentos';
+        
+        $recorrentes = $wpdb->get_results($wpdb->prepare(
+            "SELECT * FROM $table_name
+             WHERE projeto_id = %d AND recorrencia != 'unica' AND recorrencia_ativa = 1
+             AND data_proxima_recorrencia IS NOT NULL AND data_proxima_recorrencia <= %s
+             ORDER BY data_proxima_recorrencia ASC",
+            $projeto_id,
+            $data_fim
+        ));
+        
+        $vistas = array();
+        foreach ($wpdb->get_results($wpdb->prepare(
+            "SELECT lancamento_pai_id AS pai, DATE(data_criacao) AS dia FROM $table_name
+             WHERE projeto_id = %d AND lancamento_pai_id IS NOT NULL",
+            $projeto_id
+        )) as $existente) {
+            $vistas[$existente->pai . '|' . $existente->dia] = true;
+        }
+        
+        $projetados = array();
+        foreach ($recorrentes as $recorrente) {
+            $pai = $recorrente->lancamento_pai_id ?: $recorrente->id;
+            $data = $recorrente->data_proxima_recorrencia;
+            
+            for ($i = 0; $data && $data <= $data_fim && $i < 100; $i++) {
+                $chave = $pai . '|' . substr($data, 0, 10);
+                if (!isset($vistas[$chave]) && $data >= $data_inicio) {
+                    $projetado = clone $recorrente;
+                    $projetado->id = 0;
+                    $projetado->lancamento_pai_id = $pai;
+                    $projetado->estado = 'previsto';
+                    $projetado->data_criacao = $data;
+                    $projetado->data_efetivacao = null;
+                    $projetado->anexos = array();
+                    $projetados[] = $projetado;
+                }
+                $vistas[$chave] = true;
+                $data = self::calcular_proxima_recorrencia($data, $recorrente->recorrencia);
+            }
+        }
+        
+        return $projetados;
     }
     
     /**

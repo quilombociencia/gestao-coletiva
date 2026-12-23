@@ -251,19 +251,15 @@ class GC_Relatorio {
         $projeto_id = GC_Permissao::fundo_do_pedido(array('projeto_id' => $projeto_id));
         $saldo_inicial = self::calcular_saldo_inicial($data_inicio, $projeto_id);
         
-        // Garantir que lançamentos recorrentes futuros sejam criados até a data final
-        GC_Lancamento::processar_recorrencias_ate_data($data_fim);
-        
-        // Separar movimentação realizada vs prevista
-        $movimentacao_realizada = self::calcular_movimentacao_realizada($data_inicio, $data_fim, $projeto_id);
-        $movimentacao_prevista = self::calcular_movimentacao_prevista($data_inicio, $data_fim, $projeto_id);
-        
-        // Obter lançamentos realizados e previstos (apenas os que existem no banco)
         $lancamentos_realizados = self::obter_lancamentos_realizados($data_inicio, $data_fim, $projeto_id);
-        $lancamentos_previstos = self::obter_lancamentos_previstos($data_inicio, $data_fim, $projeto_id);
+        $lancamentos_previstos = array_merge(
+            self::obter_lancamentos_previstos($data_inicio, $data_fim, $projeto_id),
+            GC_Lancamento::projetar_recorrencias($data_inicio, $data_fim, $projeto_id)
+        );
         
-        // Calcular evolução com previsões (apenas lançamentos reais)
-        $evolucao_diaria = self::calcular_evolucao_com_previsao($data_inicio, $data_fim, $saldo_inicial, $projeto_id);
+        $movimentacao_realizada = self::calcular_movimentacao_realizada($data_inicio, $data_fim, $projeto_id);
+        $movimentacao_prevista = self::somar_lancamentos($lancamentos_previstos);
+        $evolucao_diaria = self::calcular_evolucao_com_previsao($data_inicio, $data_fim, $saldo_inicial, $lancamentos_realizados, $lancamentos_previstos);
         
         $saldo_realizado = $saldo_inicial + $movimentacao_realizada['saldo'];
         $saldo_previsto = $saldo_realizado + $movimentacao_prevista['saldo'];
@@ -320,38 +316,13 @@ class GC_Relatorio {
         );
     }
     
-    /**
-     * Calcula movimentação de lançamentos previstos
-     */
-    private static function calcular_movimentacao_prevista($data_inicio, $data_fim, $projeto_id) {
-        global $wpdb;
+    private static function somar_lancamentos($lancamentos) {
+        $soma = array('receitas' => 0.0, 'despesas' => 0.0);
+        foreach ($lancamentos as $lancamento) {
+            $soma[$lancamento->tipo === 'receita' ? 'receitas' : 'despesas'] += (float) $lancamento->valor;
+        }
         
-        $table_name = $wpdb->prefix . 'gc_lancamentos';
-        
-        // Estados previstos
-        $estados_previstos = "('previsto')";
-        
-        $receitas = $wpdb->get_var($wpdb->prepare(
-            "SELECT COALESCE(SUM(valor), 0) FROM $table_name 
-             WHERE tipo = 'receita' 
-             AND estado IN $estados_previstos
-             AND data_criacao BETWEEN %s AND %s AND projeto_id = {$projeto_id}",
-            $data_inicio, $data_fim
-        ));
-        
-        $despesas = $wpdb->get_var($wpdb->prepare(
-            "SELECT COALESCE(SUM(valor), 0) FROM $table_name 
-             WHERE tipo = 'despesa' 
-             AND estado IN $estados_previstos
-             AND data_criacao BETWEEN %s AND %s AND projeto_id = {$projeto_id}",
-            $data_inicio, $data_fim
-        ));
-        
-        return array(
-            'receitas' => floatval($receitas),
-            'despesas' => floatval($despesas),
-            'saldo' => floatval($receitas) - floatval($despesas)
-        );
+        return $soma + array('saldo' => $soma['receitas'] - $soma['despesas']);
     }
     
     /**
@@ -381,83 +352,38 @@ class GC_Relatorio {
     }
     
     /**
-     * Calcula evolução diária incluindo previsões
+     * Saldo em cada dia com movimento, somando o realizado e o previsto até ali
      */
-    private static function calcular_evolucao_com_previsao($data_inicio, $data_fim, $saldo_inicial, $projeto_id) {
-        global $wpdb;
-        
-        $table_name = $wpdb->prefix . 'gc_lancamentos';
-        $agora = current_time('mysql');
-        
-        // Obter movimentações diárias
-        $movimentacoes = $wpdb->get_results($wpdb->prepare(
-            "SELECT DATE(data_criacao) as data,
-                    tipo,
-                    estado,
-                    SUM(valor) as valor_total,
-                    COUNT(*) as quantidade
-             FROM $table_name 
-             WHERE data_criacao BETWEEN %s AND %s AND projeto_id = {$projeto_id}
-             GROUP BY DATE(data_criacao), tipo, estado
-             ORDER BY data_criacao ASC",
-            $data_inicio, $data_fim
-        ));
+    private static function calcular_evolucao_com_previsao($data_inicio, $data_fim, $saldo_inicial, $realizados, $previstos) {
+        $dias = array();
+        foreach (array('realizadas' => $realizados, 'previstas' => $previstos) as $situacao => $lancamentos) {
+            foreach ($lancamentos as $lancamento) {
+                $dia = substr($lancamento->data_criacao, 0, 10);
+                $dias[$dia] = ($dias[$dia] ?? array()) + array(
+                    'receitas_realizadas' => 0.0,
+                    'despesas_realizadas' => 0.0,
+                    'receitas_previstas' => 0.0,
+                    'despesas_previstas' => 0.0
+                );
+                $dias[$dia][($lancamento->tipo === 'receita' ? 'receitas_' : 'despesas_') . $situacao] += (float) $lancamento->valor;
+            }
+        }
+        ksort($dias);
         
         $evolucao = array();
-        $saldo_acumulado = $saldo_inicial;
-        $data_atual = new DateTime($data_inicio);
-        $data_final = new DateTime($data_fim);
-        
-        while ($data_atual <= $data_final) {
-            $data_str = $data_atual->format('Y-m-d');
-            $is_futuro = $data_atual->format('Y-m-d H:i:s') > $agora;
+        $acumulado = $com_previsao = $saldo_inicial;
+        foreach ($dias as $dia => $valores) {
+            $realizado = $valores['receitas_realizadas'] - $valores['despesas_realizadas'];
+            $acumulado += $realizado;
+            $com_previsao += $realizado + $valores['receitas_previstas'] - $valores['despesas_previstas'];
             
-            $movimento_dia = 0;
-            $receitas_realizadas = 0;
-            $despesas_realizadas = 0;
-            $receitas_previstas = 0;
-            $despesas_previstas = 0;
-            
-            foreach ($movimentacoes as $mov) {
-                if ($mov->data === $data_str) {
-                    $valor = floatval($mov->valor_total);
-                    
-                    if (in_array($mov->estado, ['efetivado', 'confirmado', 'aceito', 'retificado_comunidade'])) {
-                        // Lançamento realizado
-                        if ($mov->tipo === 'receita') {
-                            $receitas_realizadas += $valor;
-                            $movimento_dia += $valor;
-                        } else {
-                            $despesas_realizadas += $valor;
-                            $movimento_dia -= $valor;
-                        }
-                    } elseif ($mov->estado === 'previsto') {
-                        // Lançamento previsto (incluindo recorrências criadas pelo sistema)
-                        if ($mov->tipo === 'receita') {
-                            $receitas_previstas += $valor;
-                        } else {
-                            $despesas_previstas += $valor;
-                        }
-                    }
-                }
-            }
-            
-            $saldo_acumulado += $movimento_dia;
-            $saldo_com_previsao = $saldo_acumulado + $receitas_previstas - $despesas_previstas;
-            
-            $evolucao[] = array(
-                'data' => $data_atual->format('d/m'),
-                'data_completa' => $data_str,
-                'saldo_acumulado' => $saldo_acumulado,
-                'saldo_com_previsao' => $saldo_com_previsao,
-                'receitas_realizadas' => $receitas_realizadas,
-                'despesas_realizadas' => $despesas_realizadas,
-                'receitas_previstas' => $receitas_previstas,
-                'despesas_previstas' => $despesas_previstas,
-                'is_futuro' => $is_futuro
+            $evolucao[] = $valores + array(
+                'data' => $dia,
+                'data_completa' => $dia,
+                'saldo_acumulado' => $acumulado,
+                'saldo_com_previsao' => $com_previsao,
+                'is_futuro' => $dia > current_time('Y-m-d')
             );
-            
-            $data_atual->add(new DateInterval('P1D'));
         }
         
         return $evolucao;

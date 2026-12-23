@@ -42,7 +42,7 @@ $lancamentos_recentes = GC_Lancamento::listar([
             
             <div class="gc-projeto-meta">
                 <span class="gc-projeto-status gc-status-<?php echo $projeto->status; ?>">
-                    <?php echo ucfirst($projeto->status); ?>
+                    <?php echo esc_html(ucfirst($projeto->status)); ?>
                 </span>
                 <span class="gc-projeto-data">
                     <?php printf(__('Desde %s', 'gestao-coletiva'), date_i18n('F Y', strtotime($projeto->data_criacao))); ?>
@@ -73,7 +73,7 @@ $lancamentos_recentes = GC_Lancamento::listar([
             <div class="gc-card gc-card-saldo">
                 <h3><?php _e('Disponível', 'gestao-coletiva'); ?></h3>
                 <span class="gc-valor <?php echo $resumo->saldo_atual >= 0 ? 'positive' : 'negative'; ?>">
-                    R$ <?php echo number_format($resumo->saldo_atual, 2, ',', '.'); ?>
+                    <?php echo gc_valor_em_reais($resumo->saldo_atual); ?>
                 </span>
             </div>
         </div>
@@ -127,16 +127,16 @@ $lancamentos_recentes = GC_Lancamento::listar([
         
         <div class="gc-acoes-grid">
             <?php if ($pode_contribuir): ?>
-            <button class="gc-acao-btn gc-contribuir-btn" data-projeto-id="<?php echo $projeto->id; ?>">
+            <a class="gc-acao-btn gc-contribuir-btn" href="<?php echo esc_url(home_url('/projeto/' . $projeto->slug . '/doar/')); ?>">
                 <span class="gc-acao-icon">💰</span>
                 <span class="gc-acao-texto">
                     <strong><?php _e('Fazer Doação', 'gestao-coletiva'); ?></strong>
                     <small><?php _e('Contribuir com o projeto', 'gestao-coletiva'); ?></small>
                 </span>
-            </button>
+            </a>
             <?php endif; ?>
             
-            <button class="gc-acao-btn gc-consultar-btn" data-projeto-id="<?php echo $projeto->id; ?>">
+            <button type="button" class="gc-acao-btn gc-consultar-btn gc-btn-ver-lancamento">
                 <span class="gc-acao-icon">🔍</span>
                 <span class="gc-acao-texto">
                     <strong><?php _e('Consultar Lançamento', 'gestao-coletiva'); ?></strong>
@@ -144,21 +144,21 @@ $lancamentos_recentes = GC_Lancamento::listar([
                 </span>
             </button>
             
-            <button class="gc-acao-btn gc-livro-btn" data-projeto-id="<?php echo $projeto->id; ?>">
+            <a class="gc-acao-btn gc-livro-btn" href="<?php echo esc_url(home_url('/projeto/' . $projeto->slug . '/livro-caixa/')); ?>">
                 <span class="gc-acao-icon">📊</span>
                 <span class="gc-acao-texto">
                     <strong><?php _e('Livro-Caixa', 'gestao-coletiva'); ?></strong>
                     <small><?php _e('Ver todas movimentações', 'gestao-coletiva'); ?></small>
                 </span>
-            </button>
+            </a>
             
-            <button class="gc-acao-btn gc-certificado-btn" data-projeto-id="<?php echo $projeto->id; ?>">
+            <a class="gc-acao-btn gc-certificado-btn" href="<?php echo esc_url(home_url('/verificar-certificado/')); ?>">
                 <span class="gc-acao-icon">🏆</span>
                 <span class="gc-acao-texto">
                     <strong><?php _e('Verificar Certificado', 'gestao-coletiva'); ?></strong>
                     <small><?php _e('Confirmar autenticidade', 'gestao-coletiva'); ?></small>
                 </span>
-            </button>
+            </a>
         </div>
     </div>
     
@@ -190,7 +190,7 @@ $lancamentos_recentes = GC_Lancamento::listar([
     <?php endif; ?>
     
     <!-- Informações PIX -->
-    <?php if ($chave_pix): ?>
+    <?php if ($chave_pix && $pode_contribuir): ?>
     <div class="gc-pix-info">
         <h3><?php _e('Doação via PIX', 'gestao-coletiva'); ?></h3>
         <div class="gc-pix-dados">
@@ -198,7 +198,7 @@ $lancamentos_recentes = GC_Lancamento::listar([
                 <label><?php _e('Chave PIX:', 'gestao-coletiva'); ?></label>
                 <span class="gc-pix-valor" data-pix="<?php echo esc_attr($chave_pix); ?>">
                     <?php echo esc_html($chave_pix); ?>
-                    <button class="gc-copiar-pix" title="<?php _e('Copiar', 'gestao-coletiva'); ?>">📋</button>
+                    <button type="button" class="gc-copiar-pix" data-copiar="<?php echo esc_attr($chave_pix); ?>" title="<?php _e('Copiar', 'gestao-coletiva'); ?>">📋</button>
                 </span>
             </div>
             
@@ -218,40 +218,6 @@ $lancamentos_recentes = GC_Lancamento::listar([
     </div>
     <?php endif; ?>
     
-</div>
-
-<!-- Modals para ações -->
-<div id="gc-modal-contribuir" class="gc-modal" style="display: none;">
-    <div class="gc-modal-content">
-        <div class="gc-modal-header">
-            <h2><?php _e('Fazer Doação', 'gestao-coletiva'); ?></h2>
-            <span class="gc-modal-close">&times;</span>
-        </div>
-        <div class="gc-modal-body">
-            <!-- Conteúdo do formulário de doação será carregado aqui -->
-        </div>
-    </div>
-</div>
-
-<div id="gc-modal-consultar" class="gc-modal" style="display: none;">
-    <div class="gc-modal-content">
-        <div class="gc-modal-header">
-            <h2><?php _e('Consultar Lançamento', 'gestao-coletiva'); ?></h2>
-            <span class="gc-modal-close">&times;</span>
-        </div>
-        <div class="gc-modal-body">
-            <form id="gc-form-consultar">
-                <p>
-                    <label for="numero-lancamento"><?php _e('Número do Lançamento:', 'gestao-coletiva'); ?></label>
-                    <input type="text" id="numero-lancamento" name="numero" class="gc-input" placeholder="GC2025000001" required>
-                </p>
-                <p>
-                    <button type="submit" class="gc-btn gc-btn-primary"><?php _e('Consultar', 'gestao-coletiva'); ?></button>
-                </p>
-            </form>
-            <div id="gc-resultado-consulta"></div>
-        </div>
-    </div>
 </div>
 
 <style>
@@ -705,50 +671,13 @@ $lancamentos_recentes = GC_Lancamento::listar([
         gap: 10px;
     }
 }
-</style>
 
-<script>
-jQuery(document).ready(function($) {
-    // Copiar PIX
-    $('.gc-copiar-pix').on('click', function() {
-        var pixValue = $(this).parent().data('pix');
-        navigator.clipboard.writeText(pixValue).then(function() {
-            alert('<?php _e("Chave PIX copiada!", "gestao-coletiva"); ?>');
-        });
-    });
-    
-    // Abrir modais
-    $('.gc-contribuir-btn').on('click', function() {
-        window.location.href = '<?php echo esc_url(home_url('/projeto/' . $projeto->slug . '/doar/')); ?>';
-    });
-    
-    $('.gc-consultar-btn').on('click', function() {
-        $('#gc-modal-consultar').show();
-    });
-    
-    // Fechar modais
-    $('.gc-modal-close').on('click', function() {
-        $('.gc-modal').hide();
-    });
-    
-    // Fechar modal clicando fora
-    $(window).on('click', function(e) {
-        if ($(e.target).hasClass('gc-modal')) {
-            $('.gc-modal').hide();
-        }
-    });
-    
-    // Implementar navegação para outras páginas
-    $('.gc-livro-btn').on('click', function(e) {
-        e.preventDefault();
-        var projetoId = $(this).data('projeto-id');
-        var projetoSlug = '<?php echo $projeto->slug; ?>';
-        window.location.href = '/projeto/' + projetoSlug + '/livro-caixa/';
-    });
-    
-    $('.gc-certificado-btn').on('click', function(e) {
-        e.preventDefault();
-        alert('<?php _e("Funcionalidade em desenvolvimento", "gestao-coletiva"); ?>');
-    });
-});
-</script>
+a.gc-acao-btn {
+    text-decoration: none;
+    color: inherit;
+}
+
+button.gc-acao-btn {
+    font: inherit;
+}
+</style>

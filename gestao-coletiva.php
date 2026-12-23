@@ -389,13 +389,10 @@ class GestaoColetiva {
             $this->load_dependencies();
         }
         
-        // Determinar projeto
-        $projeto = null;
-        if (!empty($atts['id'])) {
-            $projeto = GC_Projeto::get_by_id(intval($atts['id']));
-        } elseif (!empty($atts['projeto'])) {
-            $projeto = GC_Projeto::get_by_slug($atts['projeto']);
-        }
+        $projeto = !empty($atts['id'])
+            ? GC_Projeto::get_by_id(intval($atts['id']))
+            : GC_Projeto::get_by_slug($atts['projeto']);
+        $projeto = GC_Projeto::se_puder_ver($projeto);
         
         if (!$projeto) {
             return '<p>' . __('Projeto não encontrado.', 'gestao-coletiva') . '</p>';
@@ -425,13 +422,10 @@ class GestaoColetiva {
             $this->load_dependencies();
         }
         
-        // Determinar projeto
-        $projeto = null;
-        if (!empty($atts['id'])) {
-            $projeto = GC_Projeto::get_by_id(intval($atts['id']));
-        } elseif (!empty($atts['projeto'])) {
-            $projeto = GC_Projeto::get_by_slug($atts['projeto']);
-        }
+        $projeto = !empty($atts['id'])
+            ? GC_Projeto::get_by_id(intval($atts['id']))
+            : GC_Projeto::get_by_slug($atts['projeto']);
+        $projeto = GC_Projeto::se_puder_ver($projeto);
         
         if (!$projeto) {
             return '<p>' . __('Projeto não encontrado.', 'gestao-coletiva') . '</p>';
@@ -461,13 +455,10 @@ class GestaoColetiva {
             $this->load_dependencies();
         }
         
-        // Determinar projeto
-        $projeto = null;
-        if (!empty($atts['id'])) {
-            $projeto = GC_Projeto::get_by_id(intval($atts['id']));
-        } elseif (!empty($atts['projeto'])) {
-            $projeto = GC_Projeto::get_by_slug($atts['projeto']);
-        }
+        $projeto = !empty($atts['id'])
+            ? GC_Projeto::get_by_id(intval($atts['id']))
+            : GC_Projeto::get_by_slug($atts['projeto']);
+        $projeto = GC_Projeto::se_puder_ver($projeto);
         
         if (!$projeto) {
             return '<p>' . __('Projeto não encontrado.', 'gestao-coletiva') . '</p>';
@@ -519,9 +510,15 @@ class GestaoColetiva {
             'top'
         );
         
+        add_rewrite_rule(
+            '^verificar-certificado/?$',
+            'index.php?gc_page=verificar_certificado',
+            'top'
+        );
+        
         // Verificar se as regras precisam ser atualizadas
         $rules = get_option('rewrite_rules');
-        if (!isset($rules['^projetos/?$'])) {
+        if (!isset($rules['^projetos/?$'], $rules['^verificar-certificado/?$'])) {
             flush_rewrite_rules();
         }
     }
@@ -541,6 +538,12 @@ class GestaoColetiva {
      */
     public function handle_project_urls() {
         $gc_page = get_query_var('gc_page');
+        
+        // O QR Code dos certificados já emitidos aponta para a página inicial
+        if (!$gc_page && is_front_page() && !empty($_GET['verificar_certificado']) && is_string($_GET['verificar_certificado'])) {
+            wp_safe_redirect(add_query_arg('verificar_certificado', rawurlencode(sanitize_text_field(wp_unslash($_GET['verificar_certificado']))), home_url('/verificar-certificado/')));
+            exit;
+        }
         
         if (!$gc_page) {
             return;
@@ -572,6 +575,14 @@ class GestaoColetiva {
             case 'projeto_doar':
                 $this->render_projeto_doar_page();
                 break;
+                
+            case 'verificar_certificado':
+                add_filter('document_title_parts', function($title_parts) {
+                    $title_parts['title'] = __('Verificar Certificado', 'gestao-coletiva');
+                    return $title_parts;
+                });
+                $this->render_project_template('verificar-certificado');
+                break;
         }
     }
     
@@ -597,7 +608,7 @@ class GestaoColetiva {
      */
     private function render_projeto_painel_page() {
         $projeto_slug = get_query_var('gc_projeto_slug');
-        $projeto = GC_Projeto::get_by_slug($projeto_slug);
+        $projeto = GC_Projeto::se_puder_ver(GC_Projeto::get_by_slug($projeto_slug));
         
         if (!$projeto) {
             $this->render_404_page(__('Projeto não encontrado', 'gestao-coletiva'));
@@ -622,7 +633,7 @@ class GestaoColetiva {
      */
     private function render_projeto_livro_caixa_page() {
         $projeto_slug = get_query_var('gc_projeto_slug');
-        $projeto = GC_Projeto::get_by_slug($projeto_slug);
+        $projeto = GC_Projeto::se_puder_ver(GC_Projeto::get_by_slug($projeto_slug));
         
         if (!$projeto) {
             $this->render_404_page(__('Projeto não encontrado', 'gestao-coletiva'));
@@ -644,7 +655,7 @@ class GestaoColetiva {
      */
     private function render_projeto_lancamentos_page() {
         $projeto_slug = get_query_var('gc_projeto_slug');
-        $projeto = GC_Projeto::get_by_slug($projeto_slug);
+        $projeto = GC_Projeto::se_puder_ver(GC_Projeto::get_by_slug($projeto_slug));
         
         if (!$projeto) {
             $this->render_404_page(__('Projeto não encontrado', 'gestao-coletiva'));
@@ -666,7 +677,7 @@ class GestaoColetiva {
      */
     private function render_projeto_doar_page() {
         $projeto_slug = get_query_var('gc_projeto_slug');
-        $projeto = GC_Projeto::get_by_slug($projeto_slug);
+        $projeto = GC_Projeto::se_puder_ver(GC_Projeto::get_by_slug($projeto_slug));
         
         if (!$projeto) {
             $this->render_404_page(__('Projeto não encontrado', 'gestao-coletiva'));
@@ -867,6 +878,31 @@ function gc_wp_version_notice() {
 /**
  * Converte estados internos em texto amigável para exibição
  */
+/**
+ * Período escolhido na URL, ou o mês atual se faltar ou não for uma data válida
+ */
+function gc_periodo_do_pedido($chave_inicio, $chave_fim) {
+    $datas = array();
+    foreach (array($chave_inicio, $chave_fim) as $chave) {
+        $texto = isset($_GET[$chave]) && is_string($_GET[$chave]) ? $_GET[$chave] : '';
+        $data = DateTime::createFromFormat('!Y-m-d', $texto);
+        if (!$data || $data->format('Y-m-d') !== $texto) {
+            return array(current_time('Y-m-01'), current_time('Y-m-t'));
+        }
+        $datas[] = $texto;
+    }
+    
+    return $datas[0] <= $datas[1] ? $datas : array_reverse($datas);
+}
+
+/**
+ * Valor em reais, com o sinal quando for negativo
+ */
+function gc_valor_em_reais($valor) {
+    $valor = round((float) $valor, 2);
+    return ($valor < 0 ? '-' : '') . 'R$ ' . number_format(abs($valor), 2, ',', '.');
+}
+
 function gc_estado_para_texto($estado) {
     $mapeamento = array(
         'previsto' => 'Previsto',

@@ -15,13 +15,24 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - O limite para doações anônimas pode ser único para todos os projetos ou definido por projeto, conforme a opção nas configurações. Sem valor vale R$ 100; zero exige cadastro para qualquer valor. A configuração de cada projeto mostra o limite em vigor e de onde ele vem
 - Quem lançou ou alterou o valor não efetiva o lançamento: outra pessoa precisa fazer isso, inclusive entre administradores. O lançamento guarda quem efetivou
 - Seletor de fundo em Lançamentos, Contestações e Relatórios
+- Página `/verificar-certificado/`, para onde vão o QR Code e o painel do projeto. Certificados já emitidos são levados até ela
+- Livro-caixa do projeto: gráfico do saldo no período e exportação em CSV
 
 ### Removido
+- Arquivo de teste `test-multi-projetos.php`, que abria para qualquer pessoa. O `test-migration.php` só roda pela linha de comando
 - O sincronizador com o Laboratório, que não sincronizava mais nada, com a página e a tarefa agendada dele; o menu "Trilhas & Projetos", que abria um arquivo inexistente; e as trilhas da Gestão Coletiva. As tabelas `gc_trilhas`, `gc_coletivo` e `gc_lab_sync_mappings` ficam sem uso onde já existem
 - API REST e webhooks: a integração com o Quilombo Laboratório acontece dentro do WordPress. Os cabeçalhos CORS que ela trocava em toda a API REST do site voltam ao padrão do WordPress
 - Tudo que restava do Kanboard, que não faz mais parte do ecossistema. A coluna `kanboard_project_id` deixa de ser criada; onde já existe, fica sem uso
 
 ### Corrigido
+- Páginas e shortcodes de um projeto privado abriam para qualquer visitante
+- A verificação de certificado e as contestações revelavam quem doou como anônimo; despesas e projetos privados também eram certificados
+- Abrir o livro-caixa com previsões gravava lançamentos futuros. As previsões agora são só calculadas
+- A rotina das recorrências criava uma cópia para cada lançamento da série, dobrando a quantidade a cada período
+- Saldo negativo aparecia como positivo, as entradas do mês somavam doações não confirmadas e as datas do livro-caixa do projeto saíam um dia antes
+- Botões das páginas do projeto que chamavam funções inexistentes: ver lançamento, gerar certificado, contestar, exportar e copiar a chave PIX; valores sugeridos na doação sem PIX configurado
+- A consulta de um lançamento mostrava a chave PIX geral, e não a do projeto, mesmo em doações já confirmadas
+- O QR Code do certificado é gerado no próprio site, sem enviar o número a um serviço externo
 - As configurações específicas do projeto não eram enviadas ao salvar o formulário, e o botão "Configurações" não abria nada
 - Salvar as configurações gerais sobrescrevia as de cada projeto, e as específicas do coletivo não eram salvas
 - As tabelas de fundos e de trilhas não eram criadas, por um índice repetido. Instalações existentes se corrigem sozinhas

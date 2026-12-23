@@ -75,15 +75,15 @@ if (!empty($numero_busca)) {
     <!-- Resumo financeiro rápido -->
     <div class="gc-resumo-rapido">
         <div class="gc-stat">
-            <strong><?php echo number_format($resumo->total_receitas, 2, ',', '.'); ?></strong>
+            <strong><?php echo gc_valor_em_reais($resumo->total_receitas); ?></strong>
             <span><?php _e('Total Arrecadado', 'gestao-coletiva'); ?></span>
         </div>
         <div class="gc-stat">
-            <strong><?php echo number_format($resumo->total_despesas, 2, ',', '.'); ?></strong>
+            <strong><?php echo gc_valor_em_reais($resumo->total_despesas); ?></strong>
             <span><?php _e('Total Gastos', 'gestao-coletiva'); ?></span>
         </div>
         <div class="gc-stat">
-            <strong><?php echo number_format($resumo->saldo_atual, 2, ',', '.'); ?></strong>
+            <strong><?php echo gc_valor_em_reais($resumo->saldo_atual); ?></strong>
             <span><?php _e('Saldo Atual', 'gestao-coletiva'); ?></span>
         </div>
     </div>
@@ -98,7 +98,7 @@ if (!empty($numero_busca)) {
                        name="numero" 
                        id="numero"
                        value="<?php echo esc_attr($numero_busca); ?>"
-                       placeholder="<?php _e('Ex: GC-2025-00001', 'gestao-coletiva'); ?>"
+                       placeholder="<?php _e('Ex: GC2026000001', 'gestao-coletiva'); ?>"
                        class="gc-input">
                 <button type="submit" class="gc-button gc-button-primary">
                     <?php _e('Buscar', 'gestao-coletiva'); ?>
@@ -140,7 +140,7 @@ if (!empty($numero_busca)) {
                             
                             <div class="gc-detail-item">
                                 <strong><?php _e('Data:', 'gestao-coletiva'); ?></strong>
-                                <?php echo wp_date('d/m/Y H:i', strtotime($lancamento_detalhado->data_criacao)); ?>
+                                <?php echo mysql2date('d/m/Y H:i', $lancamento_detalhado->data_criacao); ?>
                             </div>
                             
                             <?php if (gc_deve_mostrar_autoria_publica($lancamento_detalhado)): ?>
@@ -163,16 +163,17 @@ if (!empty($numero_busca)) {
                         
                         <!-- Ações disponíveis -->
                         <div class="gc-detail-actions">
-                            <?php if ($lancamento_detalhado->tipo === 'receita' && in_array($lancamento_detalhado->estado, ['efetivado', 'confirmado', 'aceito', 'retificado_comunidade'])): ?>
-                                <button onclick="gcGerarCertificado('<?php echo esc_js($lancamento_detalhado->numero_unico); ?>')" 
-                                        class="gc-button gc-button-secondary">
+                            <?php $realizado = in_array($lancamento_detalhado->estado, ['efetivado', 'confirmado', 'aceito', 'retificado_comunidade'], true); ?>
+                            <?php if ($realizado && $lancamento_detalhado->tipo === 'receita' && GC_Lancamento::eh_autor_ou_administra($lancamento_detalhado)): ?>
+                                <button type="button" data-id="<?php echo $lancamento_detalhado->id; ?>"
+                                        class="gc-button gc-button-secondary gc-gerar-certificado">
                                     <?php _e('Gerar Certificado', 'gestao-coletiva'); ?>
                                 </button>
                             <?php endif; ?>
                             
-                            <?php if (is_user_logged_in()): ?>
-                                <button onclick="gcAbrirModalContestacao('<?php echo esc_js($lancamento_detalhado->numero_unico); ?>')" 
-                                        class="gc-button gc-button-warning">
+                            <?php if ($realizado && is_user_logged_in()): ?>
+                                <button type="button" data-id="<?php echo $lancamento_detalhado->id; ?>"
+                                        class="gc-button gc-button-warning gc-abrir-contestacao">
                                     <?php _e('Contestar', 'gestao-coletiva'); ?>
                                 </button>
                             <?php endif; ?>
@@ -212,7 +213,7 @@ if (!empty($numero_busca)) {
             <div class="gc-pix-details">
                 <div class="gc-pix-item">
                     <strong><?php _e('Chave PIX:', 'gestao-coletiva'); ?></strong>
-                    <span class="gc-pix-key" onclick="gcCopiarTexto('<?php echo esc_js($chave_pix); ?>')">
+                    <span class="gc-pix-key" data-copiar="<?php echo esc_attr($chave_pix); ?>">
                         <?php echo esc_html($chave_pix); ?>
                         <small><?php _e('(clique para copiar)', 'gestao-coletiva'); ?></small>
                     </span>
@@ -268,10 +269,10 @@ if (!empty($numero_busca)) {
                                 <?php echo esc_html(gc_estado_para_texto($lancamento->estado)); ?>
                             </span>
                         </td>
-                        <td><?php echo wp_date('d/m/Y', strtotime($lancamento->data_criacao)); ?></td>
+                        <td><?php echo mysql2date('d/m/Y', $lancamento->data_criacao); ?></td>
                         <td>
-                            <button onclick="gcVerLancamentoModal('<?php echo esc_js($lancamento->numero_unico); ?>')" 
-                                    class="gc-button gc-button-small">
+                            <button type="button" class="gc-button gc-button-small gc-ver-lancamento"
+                                    data-numero="<?php echo esc_attr($lancamento->numero_unico); ?>">
                                 <?php _e('Ver', 'gestao-coletiva'); ?>
                             </button>
                         </td>

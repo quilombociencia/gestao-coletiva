@@ -19,18 +19,89 @@ function gc_estado_para_texto_js(estado) {
     return mapeamento[estado] || estado.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
 }
 
+// Texto vindo de pessoas, seguro para entrar no HTML
+function gc_escapar(texto) {
+    return String(texto === null || texto === undefined ? '' : texto).replace(/[&<>"']/g, function(c) {
+        return '&#' + c.charCodeAt(0) + ';';
+    });
+}
+
+// Gráfico de linha com o saldo de cada dia (datas em AAAA-MM-DD)
+function gc_desenhar_grafico(canvas, datas, valores) {
+    if (!canvas || !canvas.getContext || !valores.length) return;
+    
+    var largura = canvas.width = canvas.offsetWidth || 800;
+    var altura = canvas.height = 300;
+    var ctx = canvas.getContext('2d');
+    var esquerda = 90, margem = 30;
+    var minimo = Math.min.apply(null, valores.concat(0));
+    var maximo = Math.max.apply(null, valores.concat(0));
+    var faixa = (maximo - minimo) || 1;
+    var x = function(i) {
+        return valores.length === 1 ? (esquerda + largura - margem) / 2 : esquerda + (largura - esquerda - margem) * i / (valores.length - 1);
+    };
+    var y = function(v) {
+        return margem + (altura - margem * 2) * (1 - (v - minimo) / faixa);
+    };
+    
+    ctx.font = '12px sans-serif';
+    ctx.fillStyle = '#666';
+    ctx.strokeStyle = '#e9ecef';
+    ctx.textAlign = 'right';
+    for (var i = 0; i <= 4; i++) {
+        var valor = minimo + faixa * i / 4;
+        ctx.beginPath();
+        ctx.moveTo(esquerda, y(valor));
+        ctx.lineTo(largura - margem, y(valor));
+        ctx.stroke();
+        ctx.fillText('R$ ' + valor.toLocaleString('pt-BR', {maximumFractionDigits: 0}), esquerda - 8, y(valor) + 4);
+    }
+    
+    ctx.textAlign = 'center';
+    var passo = Math.ceil(datas.length / Math.max(1, Math.floor((largura - esquerda) / 90)));
+    datas.forEach(function(data, i) {
+        if (i % passo === 0) ctx.fillText(data.split('-').reverse().join('/'), x(i), altura - 8);
+    });
+    
+    ctx.strokeStyle = ctx.fillStyle = '#0073aa';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    valores.forEach(function(v, i) { ctx.lineTo(x(i), y(v)); });
+    ctx.stroke();
+    valores.forEach(function(v, i) {
+        ctx.beginPath();
+        ctx.arc(x(i), y(v), 3, 0, 2 * Math.PI);
+        ctx.fill();
+    });
+}
+
 jQuery(document).ready(function($) {
+    
+    // Copiar chave PIX. Sem HTTPS o navegador não oferece a área de transferência
+    $(document).on('click', '[data-copiar]', function() {
+        var texto = $(this).attr('data-copiar');
+        var avisar = function() { alert('Chave PIX copiada!'); };
+        var copiarSelecao = function() {
+            var $campo = $('<textarea>').val(texto).css({position: 'fixed', opacity: 0}).appendTo('body').trigger('select');
+            var copiou = document.execCommand('copy');
+            $campo.remove();
+            copiou ? avisar() : window.prompt('Copie a chave PIX:', texto);
+        };
+        if (navigator.clipboard) {
+            navigator.clipboard.writeText(texto).then(avisar, copiarSelecao);
+        } else {
+            copiarSelecao();
+        }
+    });
     
     // Handlers globais para botões do painel
     $(document).on('click', '.gc-btn-acao, .gc-btn-contribuir', function() {
         var tipo = $(this).data('tipo');
         var projetoId = $(this).data('projeto-id') || '';
-        console.log('Public JS: Botão ação clicado:', tipo, 'projeto:', projetoId);
         gc_abrir_modal_lancamento_simples(tipo, projetoId);
     });
     
     $(document).on('click', '.gc-btn-ver-lancamento', function() {
-        console.log('Public JS: Botão consultar clicado');
         gc_abrir_modal_buscar_simples();
     });
     
@@ -104,7 +175,7 @@ jQuery(document).ready(function($) {
         numero = numero.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
         
         if (numero.length < 10) {
-            alert('Número do lançamento inválido. Use o formato GC2024000001');
+            alert('Número do lançamento inválido. Use o formato GC2026000001');
             return;
         }
         
@@ -207,8 +278,6 @@ jQuery(document).ready(function($) {
     // Abrir contestação
     $(document).on('click', '.gc-abrir-contestacao', function() {
         var lancamentoId = $(this).data('id');
-        console.log('Botão contestar clicado, lançamento:', lancamentoId);
-        console.log('gc_ajax disponível:', typeof gc_ajax !== 'undefined');
         
         // Verificar se o usuário está logado
         if (typeof gc_ajax === 'undefined') {
@@ -216,9 +285,13 @@ jQuery(document).ready(function($) {
             return;
         }
         
-        console.log('Abrindo modal de contestação...');
         gc_abrir_modal_contestacao(lancamentoId);
     });
+    
+    // Dia no calendário da pessoa, sem converter para UTC
+    function gc_dataISO(data) {
+        return data.getFullYear() + '-' + String(data.getMonth() + 1).padStart(2, '0') + '-' + String(data.getDate()).padStart(2, '0');
+    }
     
     // Períodos rápidos no livro caixa
     $('.gc-periodo-rapido').on('click', function() {
@@ -240,14 +313,14 @@ jQuery(document).ready(function($) {
                 fim = new Date(hoje.getFullYear(), 11, 31);
                 break;
             case 'tudo':
-                inicio = new Date(2020, 0, 1);
+                inicio = new Date(2000, 0, 1);
                 fim = hoje;
                 break;
         }
         
         if (inicio && fim) {
-            $('#data_inicio').val(inicio.toISOString().split('T')[0]);
-            $('#data_fim').val(fim.toISOString().split('T')[0]);
+            $('#data_inicio').val(gc_dataISO(inicio));
+            $('#data_fim').val(gc_dataISO(fim));
             $('.gc-form-periodo').submit();
         }
     });
@@ -272,6 +345,8 @@ jQuery(document).ready(function($) {
             var modal = $('.gc-modal-content:visible');
             if (modal.length > 0) {
                 modal.find('#gc-form-buscar-lancamento').after(container);
+            } else {
+                $('#gc-form-buscar').after(container);
             }
         }
         
@@ -296,8 +371,8 @@ jQuery(document).ready(function($) {
                     container.html(`
                         <div style="text-align: center; padding: 20px; border: 1px solid #e74c3c; background: #fdf2f2; border-radius: 4px; margin: 10px 0;">
                             <h4 style="color: #e74c3c; margin: 0 0 10px 0;">❌ Lançamento não encontrado</h4>
-                            <p style="margin: 0; color: #666;">Verifique se o número <strong>${numero}</strong> foi digitado corretamente.</p>
-                            <small style="color: #999; display: block; margin-top: 8px;">Formato esperado: GC2024000001</small>
+                            <p style="margin: 0; color: #666;">Verifique se o número <strong>${gc_escapar(numero)}</strong> foi digitado corretamente.</p>
+                            <small style="color: #999; display: block; margin-top: 8px;">Formato esperado: GC2026000001</small>
                         </div>
                     `);
                 }
@@ -339,7 +414,7 @@ jQuery(document).ready(function($) {
                     </div>
                 </div>
                 
-                ${lancamento.recorrencia && lancamento.recorrencia !== 'pontual' ? `
+                ${lancamento.recorrencia && lancamento.recorrencia !== 'unica' ? `
                 <div style="margin-bottom: 15px; padding: 10px; background: #e8f4fd; border-left: 4px solid #0073aa; border-radius: 4px;">
                     <strong>🔄 Recorrência:</strong><br>
                     <span style="color: #0073aa; font-weight: 600;">
@@ -353,13 +428,13 @@ jQuery(document).ready(function($) {
                 
                 <div style="margin-bottom: 15px;">
                     <strong>📄 Descrição:</strong><br>
-                    <span>${lancamento.descricao_curta}</span>
+                    <span>${gc_escapar(lancamento.descricao_curta)}</span>
                 </div>
                 
                 ${lancamento.descricao_detalhada ? `
                 <div style="margin-bottom: 15px;">
                     <strong>📋 Detalhes:</strong><br>
-                    <span style="color: #666;">${lancamento.descricao_detalhada}</span>
+                    <span style="color: #666;">${gc_escapar(lancamento.descricao_detalhada)}</span>
                 </div>
                 ` : ''}
                 
@@ -383,7 +458,7 @@ jQuery(document).ready(function($) {
                 ` : ''}
                 
                 ${lancamento.anexos && lancamento.anexos.length > 0 ? `
-                <button type="button" class="gc-btn gc-btn-outline gc-ver-anexos" data-anexos='${JSON.stringify(lancamento.anexos)}'>
+                <button type="button" class="gc-btn gc-btn-outline gc-ver-anexos" data-anexos="${gc_escapar(JSON.stringify(lancamento.anexos))}">
                     📎 Ver Anexos (${lancamento.anexos.length})
                 </button>
                 ` : ''}
@@ -493,19 +568,19 @@ jQuery(document).ready(function($) {
         var html = '<div class="gc-certificado" id="certificado-para-impressao">';
         html += '<div class="gc-certificado-header">';
         if (certificado.logo_url) {
-            html += '<img src="' + certificado.logo_url + '" alt="Logo da Organização" class="gc-certificado-logo">';
+            html += '<img src="' + gc_escapar(certificado.logo_url) + '" alt="Logo da Organização" class="gc-certificado-logo">';
         }
         html += '<h1>🏆 Certificado de Doação</h1>';
-        html += '<h2>' + certificado.organizacao + '</h2>';
+        html += '<h2>' + gc_escapar(certificado.organizacao) + '</h2>';
         html += '</div>';
         
         html += '<div class="gc-certificado-content">';
         html += '<div class="gc-certificado-info">';
         html += '<div class="gc-info-principal">';
-        html += '<p class="gc-doador"><strong>Doador:</strong> ' + certificado.autor + '</p>';
+        html += '<p class="gc-doador"><strong>Doador:</strong> ' + gc_escapar(certificado.autor) + '</p>';
         html += '<p class="gc-valor"><strong>Valor:</strong> R$ ' + parseFloat(certificado.valor).toLocaleString('pt-BR', {minimumFractionDigits: 2}) + '</p>';
         
-        if (certificado.recorrencia && certificado.recorrencia !== 'pontual') {
+        if (certificado.recorrencia && certificado.recorrencia !== 'unica') {
             var textoRecorrencia = certificado.recorrencia === 'mensal' ? 'Doação Mensal Recorrente' : 
                                  certificado.recorrencia === 'anual' ? 'Doação Anual Recorrente' : 
                                  'Doação ' + certificado.recorrencia.charAt(0).toUpperCase() + certificado.recorrencia.slice(1);
@@ -513,9 +588,9 @@ jQuery(document).ready(function($) {
             html += '<p class="gc-recorrencia"><strong>Recorrência:</strong> ' + textoRecorrencia + ' (' + statusRecorrencia + ')</p>';
         }
         
-        html += '<p class="gc-descricao"><strong>Descrição:</strong> ' + certificado.descricao_curta + '</p>';
+        html += '<p class="gc-descricao"><strong>Descrição:</strong> ' + gc_escapar(certificado.descricao_curta) + '</p>';
         if (certificado.descricao_detalhada) {
-            html += '<p class="gc-detalhes"><strong>Detalhes:</strong> ' + certificado.descricao_detalhada + '</p>';
+            html += '<p class="gc-detalhes"><strong>Detalhes:</strong> ' + gc_escapar(certificado.descricao_detalhada) + '</p>';
         }
         html += '</div>';
         
@@ -537,19 +612,18 @@ jQuery(document).ready(function($) {
         
         if (certificado.texto_agradecimento) {
             html += '<div class="gc-agradecimento">';
-            html += '<p>' + certificado.texto_agradecimento + '</p>';
+            html += '<p>' + gc_escapar(certificado.texto_agradecimento).replace(/\n/g, '<br>') + '</p>';
             html += '</div>';
         }
         
         html += '<div class="gc-verificacao">';
-        html += '<p><small>Verificar autenticidade em: ' + certificado.site_url + '</small></p>';
+        html += '<p><small>Verificar autenticidade em: ' + gc_escapar(certificado.verificacao_url) + '</small></p>';
         html += '<p><small>Emitido em: ' + gc_formatarData(new Date().toISOString()) + '</small></p>';
         html += '</div>';
         html += '</div>';
         
         html += '<div class="gc-certificado-actions no-print">';
-        html += '<button type="button" class="gc-btn gc-btn-primary" onclick="gc_imprimirCertificado()">🖨️ Imprimir Certificado</button>';
-        html += ' <button type="button" class="gc-btn" onclick="gc_baixarCertificado(\'' + certificado.numero_unico + '\')">📥 Baixar PDF</button>';
+        html += '<button type="button" class="gc-btn gc-btn-primary" onclick="gc_imprimirCertificado()">🖨️ Imprimir ou salvar em PDF</button>';
         html += ' <button type="button" class="gc-btn gc-btn-outline gc-fechar-modal">❌ Fechar</button>';
         html += '</div>';
         html += '</div>';
@@ -744,11 +818,6 @@ jQuery(document).ready(function($) {
         printWindow.document.close();
     }
     
-    // Função placeholder para baixar PDF (pode ser implementada futuramente)
-    window.gc_baixarCertificado = function(numeroUnico) {
-        alert('Funcionalidade de download em PDF será implementada em uma versão futura. Por enquanto, use a opção "Imprimir" e selecione "Salvar como PDF" no seu navegador.');
-    }
-    
     // Sistema de modal simples
     var $modal = null;
     
@@ -837,38 +906,9 @@ jQuery(document).ready(function($) {
         }
     });
     
-    // Função para imprimir certificado
-    window.gc_imprimirCertificado = function() {
-        var certificadoContent = $('.gc-certificado').html();
-        var printWindow = window.open('', '_blank');
-        
-        printWindow.document.write(`
-            <html>
-            <head>
-                <title>Certificado de Doação</title>
-                <style>
-                    body { font-family: Arial, sans-serif; padding: 40px; }
-                    .gc-certificado-header { text-align: center; margin-bottom: 30px; }
-                    .gc-certificado-header h2 { color: #0073aa; font-size: 32px; margin: 0; }
-                    .gc-cert-info p { margin: 15px 0; font-size: 16px; }
-                    .gc-cert-info strong { display: inline-block; min-width: 120px; }
-                    .gc-agradecimento { margin-top: 40px; padding: 20px; background: #f8f9fa; border-radius: 8px; text-align: center; font-style: italic; }
-                    .gc-certificado-actions { display: none; }
-                </style>
-            </head>
-            <body>
-                <div class="gc-certificado">${certificadoContent}</div>
-            </body>
-            </html>
-        `);
-        
-        printWindow.document.close();
-        printWindow.print();
-        printWindow.close();
-    };
-    
     // Função auxiliar para formatar data
     function gc_formatarData(dataString) {
+        if (!dataString) return '—';
         var data = new Date(dataString.replace(' ', 'T'));
         return data.toLocaleDateString('pt-BR', {
             day: '2-digit',
@@ -910,9 +950,9 @@ jQuery(document).ready(function($) {
                         pixHtml += '<h4>Instruções para Doação via PIX</h4>';
                         pixHtml += '<p>Para confirmar sua doação, realize a transferência via PIX:</p>';
                         pixHtml += '<div style="background: #e8f5e8; border: 1px solid #4caf50; border-radius: 4px; padding: 15px; margin: 10px 0;">';
-                        pixHtml += '<p><strong>Chave PIX:</strong> <span style="font-family: monospace; background: #f1f1f1; padding: 2px 6px; border-radius: 3px; cursor: pointer;" onclick="navigator.clipboard.writeText(this.textContent); alert(\'Chave PIX copiada!\')">' + response.data.chave_pix + '</span></p>';
+                        pixHtml += '<p><strong>Chave PIX:</strong> <span class="gc-chave-pix" style="font-family: monospace; background: #f1f1f1; padding: 2px 6px; border-radius: 3px; cursor: pointer;" title="Clique para copiar" data-copiar="' + gc_escapar(response.data.chave_pix) + '">' + gc_escapar(response.data.chave_pix) + '</span></p>';
                         if (response.data.nome_beneficiario) {
-                            pixHtml += '<p><strong>Beneficiário:</strong> ' + response.data.nome_beneficiario + '</p>';
+                            pixHtml += '<p><strong>Beneficiário:</strong> ' + gc_escapar(response.data.nome_beneficiario) + '</p>';
                         }
                         pixHtml += '</div>';
                         pixHtml += '<p>Após fazer o PIX, seu lançamento ficará "Previsto" até ser confirmado.</p>';
@@ -935,7 +975,7 @@ jQuery(document).ready(function($) {
         var html = '<h2>Consultar Lançamento</h2>';
         html += '<form id="gc-form-buscar-lancamento">';
         html += '<p><label>Número do lançamento:<br>';
-        html += '<input type="text" name="numero_lancamento" placeholder="GC2024000001" required style="width: 100%;"></label></p>';
+        html += '<input type="text" name="numero_lancamento" placeholder="GC2026000001" required style="width: 100%;"></label></p>';
         html += '<p><button type="submit" class="gc-btn gc-btn-primary">Consultar</button></p>';
         html += '</form>';
         html += '<div id="gc-resultado-busca"></div>';
@@ -952,8 +992,8 @@ jQuery(document).ready(function($) {
         anexos.forEach(function(anexo, index) {
             var nomeArquivo = anexo.split('/').pop().split('?')[0] || 'Anexo ' + (index + 1);
             html += '<div class="gc-anexo-item">';
-            html += '<span class="gc-anexo-nome">' + nomeArquivo + '</span>';
-            html += '<a href="' + anexo + '" target="_blank" class="gc-btn gc-btn-small">Ver</a>';
+            html += '<span class="gc-anexo-nome">' + gc_escapar(nomeArquivo) + '</span>';
+            html += '<a href="' + gc_escapar(anexo) + '" target="_blank" class="gc-btn gc-btn-small">Ver</a>';
             html += '</div>';
         });
         
@@ -965,6 +1005,40 @@ jQuery(document).ready(function($) {
         
         gc_abrir_modal(html);
     }
+    
+    // Ver contestações de um lançamento
+    $(document).on('click', '.gc-ver-contestacoes-publico', function() {
+        $.post(gc_ajax.ajax_url, {
+            action: 'gc_listar_contestacoes_lancamento',
+            lancamento_id: $(this).data('id'),
+            nonce: gc_ajax.nonce
+        }).done(function(response) {
+            if (!response.success) {
+                alert('Erro: ' + response.data);
+                return;
+            }
+            
+            var celula = '<td style="padding: 10px; border: 1px solid #ddd;">';
+            var frase = function(texto) {
+                texto = String(texto || '').replace(/_/g, ' ');
+                return gc_escapar(texto.charAt(0).toUpperCase() + texto.slice(1));
+            };
+            var html = '<h3>Contestações do Lançamento #' + gc_escapar(response.data.lancamento.numero_unico) + '</h3>';
+            if (response.data.contestacoes.length) {
+                html += '<table style="width: 100%; border-collapse: collapse;"><thead><tr><th>Motivo</th><th>Estado</th><th>Data</th><th>Descrição</th></tr></thead><tbody>';
+                response.data.contestacoes.forEach(function(contestacao) {
+                    html += '<tr>' + celula + frase(contestacao.tipo) + '</td>' + celula + frase(contestacao.estado) + '</td>'
+                        + celula + gc_escapar(gc_formatarData(contestacao.data_criacao)) + '</td>' + celula + gc_escapar(contestacao.descricao) + '</td></tr>';
+                });
+                html += '</tbody></table>';
+            } else {
+                html += '<p>Nenhuma contestação encontrada para este lançamento.</p>';
+            }
+            gc_abrir_modal(html + '<p style="text-align: center;"><button type="button" class="gc-btn gc-btn-outline gc-fechar-modal">Fechar</button></p>');
+        }).fail(function() {
+            alert('Erro ao carregar contestações');
+        });
+    });
     
     // Cancelar recorrência
     $(document).on('click', '.gc-cancelar-recorrencia', function() {

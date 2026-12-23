@@ -68,7 +68,7 @@ $doacoes_recentes = GC_Lancamento::listar([
                 <p class="gc-projeto-descricao"><?php echo esc_html($projeto->descricao); ?></p>
             <?php endif; ?>
             
-            <?php if ($meta_atingida): ?>
+            <?php if ($meta_atingida && $pode_contribuir): ?>
                 <div class="gc-meta-atingida">
                     🎉 <strong><?php _e('Meta atingida!', 'gestao-coletiva'); ?></strong> 
                     <?php _e('Mas você ainda pode contribuir para ampliar o impacto.', 'gestao-coletiva'); ?>
@@ -139,12 +139,12 @@ $doacoes_recentes = GC_Lancamento::listar([
         <div class="gc-valores-sugeridos">
             <h3><?php _e('Valores sugeridos:', 'gestao-coletiva'); ?></h3>
             <div class="gc-valores-grid">
-                <button class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(25.00)">R$ 25</button>
-                <button class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(50.00)">R$ 50</button>
-                <button class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(100.00)">R$ 100</button>
-                <button class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(200.00)">R$ 200</button>
-                <button class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(500.00)">R$ 500</button>
-                <button class="gc-valor-custom" onclick="gcMostrarCampoPersonalizado()"><?php _e('Outro valor', 'gestao-coletiva'); ?></button>
+                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(25.00, this)">R$ 25</button>
+                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(50.00, this)">R$ 50</button>
+                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(100.00, this)">R$ 100</button>
+                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(200.00, this)">R$ 200</button>
+                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(500.00, this)">R$ 500</button>
+                <button type="button" class="gc-valor-custom" onclick="gcMostrarCampoPersonalizado(this)"><?php _e('Outro valor', 'gestao-coletiva'); ?></button>
             </div>
         </div>
         
@@ -233,7 +233,7 @@ $doacoes_recentes = GC_Lancamento::listar([
                     <div class="gc-pix-details">
                         <div class="gc-pix-item">
                             <strong><?php _e('Chave PIX:', 'gestao-coletiva'); ?></strong>
-                            <span class="gc-pix-key" onclick="gcCopiarTexto('<?php echo esc_js($chave_pix); ?>')">
+                            <span class="gc-pix-key" data-copiar="<?php echo esc_attr($chave_pix); ?>">
                                 <?php echo esc_html($chave_pix); ?>
                                 <small><?php _e('(clique para copiar)', 'gestao-coletiva'); ?></small>
                             </span>
@@ -256,7 +256,7 @@ $doacoes_recentes = GC_Lancamento::listar([
                 <div class="gc-step-number">2</div>
                 <div class="gc-step-content">
                     <h4><?php _e('Aguarde a verificação', 'gestao-coletiva'); ?></h4>
-                    <p><?php _e('Nossa equipe verificará a transferência e confirmará sua doação. Você será notificado por email.', 'gestao-coletiva'); ?></p>
+                    <p><?php _e('Nossa equipe verificará a transferência e confirmará sua doação. Acompanhe pelo número do lançamento, que aparece depois do registro.', 'gestao-coletiva'); ?></p>
                 </div>
             </div>
             
@@ -272,7 +272,7 @@ $doacoes_recentes = GC_Lancamento::listar([
     </div>
     <?php else: ?>
     <div class="gc-login-required">
-        <h2><?php _e('Fundo ainda não aberto', 'gestao-coletiva'); ?></h2>
+        <h2><?php echo in_array($projeto->status, ['arquivado', 'finalizado'], true) ? esc_html__('Projeto encerrado', 'gestao-coletiva') : esc_html__('Fundo ainda não aberto', 'gestao-coletiva'); ?></h2>
         <p><?php _e('Este fundo não está recebendo contribuições no momento.', 'gestao-coletiva'); ?></p>
     </div>
     <?php endif; ?>
@@ -301,7 +301,7 @@ $doacoes_recentes = GC_Lancamento::listar([
                     R$ <?php echo number_format($doacao->valor, 2, ',', '.'); ?>
                 </div>
                 <div class="gc-apoiador-data">
-                    <?php echo wp_date('d/m/Y', strtotime($doacao->data_criacao)); ?>
+                    <?php echo mysql2date('d/m/Y', $doacao->data_criacao); ?>
                 </div>
             </div>
             <?php endforeach; ?>
@@ -782,39 +782,34 @@ $doacoes_recentes = GC_Lancamento::listar([
 </style>
 
 <script>
-// Variáveis globais
-let valorSelecionado = 0;
-
-// Definir valor da doação
-function gcDefinirValorDoacao(valor) {
-    valorSelecionado = valor;
-    document.getElementById('valor_doacao').value = valor.toFixed(2);
-    document.getElementById('gcValorPix').textContent = 'R$ ' + valor.toFixed(2).replace('.', ',');
-    
-    // Marcar botão selecionado
-    document.querySelectorAll('.gc-valor-sugerido').forEach(btn => btn.classList.remove('selected'));
-    event.target.classList.add('selected');
-    
-    // Verificar se pode ser anônimo
-    gcVerificarAnonimato(valor);
-    
-    // Mostrar instruções PIX se disponível
+// Mostrar o valor nas instruções PIX, que só existem se houver chave configurada
+function gcMostrarValorPix(valor) {
     const infoPix = document.getElementById('gcInfoPix');
     if (infoPix && valor > 0) {
+        document.getElementById('gcValorPix').textContent = 'R$ ' + valor.toFixed(2).replace('.', ',');
         infoPix.style.display = 'block';
     }
 }
 
-// Mostrar campo personalizado
-function gcMostrarCampoPersonalizado() {
+function gcMarcarBotaoValor(botao) {
+    document.querySelectorAll('.gc-valor-sugerido, .gc-valor-custom').forEach(btn => btn.classList.remove('selected'));
+    botao.classList.add('selected');
+}
+
+function gcDefinirValorDoacao(valor, botao) {
+    document.getElementById('valor_doacao').value = valor.toFixed(2);
+    gcMarcarBotaoValor(botao);
+    gcVerificarAnonimato(valor);
+    gcMostrarValorPix(valor);
+}
+
+function gcMostrarCampoPersonalizado(botao) {
     document.getElementById('valor_doacao').focus();
-    document.querySelectorAll('.gc-valor-sugerido').forEach(btn => btn.classList.remove('selected'));
-    event.target.classList.add('selected');
+    gcMarcarBotaoValor(botao);
 }
 
 // Verificar se doação pode ser anônima
 function gcVerificarAnonimato(valor) {
-    // Esta função será implementada via AJAX para verificar limites
     const grupo = document.getElementById('gc_anonimo_group');
     const helpText = document.getElementById('gc_valor_help');
     
@@ -838,19 +833,6 @@ function gcVerificarAnonimato(valor) {
     }
 }
 
-// Copiar texto para clipboard
-function gcCopiarTexto(texto) {
-    navigator.clipboard.writeText(texto).then(function() {
-        // Feedback visual
-        event.target.style.background = '#d4edda';
-        event.target.style.color = '#155724';
-        setTimeout(() => {
-            event.target.style.background = '';
-            event.target.style.color = '';
-        }, 2000);
-    });
-}
-
 // Submissão do formulário
 document.addEventListener('DOMContentLoaded', function() {
     const form = document.getElementById('gcFormDoacao');
@@ -866,7 +848,7 @@ document.addEventListener('DOMContentLoaded', function() {
             submitBtn.textContent = '⏳ Processando...';
             submitBtn.disabled = true;
             
-            fetch('<?php echo admin_url('admin-ajax.php'); ?>', {
+            fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>, {
                 method: 'POST',
                 body: formData
             })
@@ -897,11 +879,7 @@ document.addEventListener('DOMContentLoaded', function() {
         campoValor.addEventListener('input', function() {
             const valor = parseFloat(this.value) || 0;
             gcVerificarAnonimato(valor);
-            
-            if (valor > 0 && document.getElementById('gcInfoPix')) {
-                document.getElementById('gcValorPix').textContent = 'R$ ' + valor.toFixed(2).replace('.', ',');
-                document.getElementById('gcInfoPix').style.display = 'block';
-            }
+            gcMostrarValorPix(valor);
         });
     }
 });

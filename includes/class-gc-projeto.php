@@ -84,6 +84,13 @@ class GC_Projeto {
     }
     
     /**
+     * O próprio projeto, ou null se a pessoa atual não puder vê-lo
+     */
+    public static function se_puder_ver($projeto) {
+        return $projeto && GC_Permissao::pode('ver', $projeto->id) ? $projeto : null;
+    }
+    
+    /**
      * Obter projeto por slug
      */
     public static function get_by_slug($slug) {

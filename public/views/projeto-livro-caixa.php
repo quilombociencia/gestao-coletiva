@@ -9,19 +9,7 @@ if (!$projeto) {
 }
 
 // Processar parâmetros de filtro
-$periodo_inicio = isset($_GET['inicio']) ? sanitize_text_field($_GET['inicio']) : date('Y-m-01');
-$periodo_fim = isset($_GET['fim']) ? sanitize_text_field($_GET['fim']) : date('Y-m-t');
-
-// Validar datas
-$inicio = DateTime::createFromFormat('Y-m-d', $periodo_inicio);
-$fim = DateTime::createFromFormat('Y-m-d', $periodo_fim);
-
-if (!$inicio || !$fim) {
-    $periodo_inicio = date('Y-m-01');
-    $periodo_fim = date('Y-m-t');
-    $inicio = new DateTime($periodo_inicio);
-    $fim = new DateTime($periodo_fim);
-}
+list($periodo_inicio, $periodo_fim) = gc_periodo_do_pedido('inicio', 'fim');
 
 // Obter lançamentos do período
 $lancamentos = GC_Lancamento::listar([
@@ -50,8 +38,7 @@ $saldo_periodo = $total_receitas - $total_despesas;
 // Obter resumo geral do projeto
 $resumo_geral = GC_Projeto::get_financial_summary($projeto->id);
 
-// Dados para gráfico de evolução (últimos 12 meses) - por enquanto vazio
-$evolucao = [];
+$evolucao = GC_Relatorio::gerar_relatorio_periodo($periodo_inicio . ' 00:00:00', $periodo_fim . ' 23:59:59', $projeto->id)['evolucao_diaria'];
 
 ?>
 
@@ -102,7 +89,7 @@ $evolucao = [];
                 <div class="gc-stat-label"><?php _e('Total Gastos', 'gestao-coletiva'); ?></div>
             </div>
             <div class="gc-stat gc-stat-saldo">
-                <div class="gc-stat-value">R$ <?php echo number_format($resumo_geral->saldo_atual, 2, ',', '.'); ?></div>
+                <div class="gc-stat-value"><?php echo gc_valor_em_reais($resumo_geral->saldo_atual); ?></div>
                 <div class="gc-stat-label"><?php _e('Saldo Atual', 'gestao-coletiva'); ?></div>
             </div>
             <div class="gc-stat gc-stat-objetivo">
@@ -121,9 +108,9 @@ $evolucao = [];
     <!-- Gráfico de Evolução -->
     <?php if (!empty($evolucao)): ?>
     <div class="gc-section">
-        <h3><?php _e('Evolução do Saldo (Últimos 12 Meses)', 'gestao-coletiva'); ?></h3>
+        <h3><?php _e('Evolução do Saldo no Período', 'gestao-coletiva'); ?></h3>
         <div class="gc-chart-container">
-            <canvas id="gcChartEvolucao" width="800" height="300"></canvas>
+            <canvas id="gcChartEvolucao" style="width: 100%; height: 300px;"></canvas>
         </div>
     </div>
     <?php endif; ?>
@@ -161,16 +148,16 @@ $evolucao = [];
             
             <div class="gc-filtros-rapidos">
                 <strong><?php _e('Períodos:', 'gestao-coletiva'); ?></strong>
-                <a href="?inicio=<?php echo date('Y-m-01'); ?>&fim=<?php echo date('Y-m-t'); ?>" class="gc-filtro-link">
+                <a href="?inicio=<?php echo current_time('Y-m-01'); ?>&fim=<?php echo current_time('Y-m-t'); ?>" class="gc-filtro-link">
                     <?php _e('Este Mês', 'gestao-coletiva'); ?>
                 </a>
-                <a href="?inicio=<?php echo date('Y-01-01'); ?>&fim=<?php echo date('Y-12-31'); ?>" class="gc-filtro-link">
+                <a href="?inicio=<?php echo current_time('Y-01-01'); ?>&fim=<?php echo current_time('Y-12-31'); ?>" class="gc-filtro-link">
                     <?php _e('Este Ano', 'gestao-coletiva'); ?>
                 </a>
-                <a href="?inicio=<?php echo date('Y-m-d', strtotime('-30 days')); ?>&fim=<?php echo date('Y-m-d'); ?>" class="gc-filtro-link">
+                <a href="?inicio=<?php echo wp_date('Y-m-d', strtotime('-30 days')); ?>&fim=<?php echo current_time('Y-m-d'); ?>" class="gc-filtro-link">
                     <?php _e('Últimos 30 dias', 'gestao-coletiva'); ?>
                 </a>
-                <a href="?inicio=<?php echo date('Y-m-d', strtotime('-90 days')); ?>&fim=<?php echo date('Y-m-d'); ?>" class="gc-filtro-link">
+                <a href="?inicio=<?php echo wp_date('Y-m-d', strtotime('-90 days')); ?>&fim=<?php echo current_time('Y-m-d'); ?>" class="gc-filtro-link">
                     <?php _e('Últimos 90 dias', 'gestao-coletiva'); ?>
                 </a>
             </div>
@@ -179,8 +166,8 @@ $evolucao = [];
         <!-- Resumo do Período -->
         <div class="gc-resumo-periodo">
             <h4><?php _e('Resumo do Período:', 'gestao-coletiva'); ?> 
-                <?php echo wp_date('d/m/Y', strtotime($periodo_inicio)); ?> até 
-                <?php echo wp_date('d/m/Y', strtotime($periodo_fim)); ?>
+                <?php echo mysql2date('d/m/Y', $periodo_inicio); ?> até 
+                <?php echo mysql2date('d/m/Y', $periodo_fim); ?>
             </h4>
             <div class="gc-stats-periodo">
                 <div class="gc-stat-periodo gc-stat-receitas">
@@ -233,10 +220,10 @@ $evolucao = [];
                             }
                         ?>
                         <tr class="gc-lancamento-<?php echo esc_attr($lancamento->tipo); ?> gc-estado-<?php echo esc_attr($lancamento->estado); ?>">
-                            <td><?php echo wp_date('d/m/Y', strtotime($lancamento->data_criacao)); ?></td>
+                            <td><?php echo mysql2date('d/m/Y', $lancamento->data_criacao); ?></td>
                             <td class="gc-numero">
-                                <button onclick="gcVerLancamentoModal('<?php echo esc_js($lancamento->numero_unico); ?>')" 
-                                        class="gc-link-button">
+                                <button type="button" class="gc-link-button gc-ver-lancamento"
+                                        data-numero="<?php echo esc_attr($lancamento->numero_unico); ?>">
                                     <?php echo esc_html($lancamento->numero_unico); ?>
                                 </button>
                             </td>
@@ -302,16 +289,16 @@ $evolucao = [];
     <div class="gc-section">
         <h3><?php _e('Exportar Dados', 'gestao-coletiva'); ?></h3>
         <div class="gc-export-actions">
-            <button onclick="gcExportarPDF('<?php echo $projeto->id; ?>', '<?php echo $periodo_inicio; ?>', '<?php echo $periodo_fim; ?>')" 
-                    class="gc-button gc-button-secondary">
-                <?php _e('Exportar PDF', 'gestao-coletiva'); ?>
-            </button>
-            <button onclick="gcExportarCSV('<?php echo $projeto->id; ?>', '<?php echo $periodo_inicio; ?>', '<?php echo $periodo_fim; ?>')" 
-                    class="gc-button gc-button-secondary">
+            <a href="<?php echo esc_url(add_query_arg(array(
+                    'action' => 'gc_exportar_csv',
+                    'projeto_id' => $projeto->id,
+                    'inicio' => $periodo_inicio,
+                    'fim' => $periodo_fim
+                ), admin_url('admin-ajax.php'))); ?>" class="gc-button gc-button-secondary">
                 <?php _e('Exportar CSV', 'gestao-coletiva'); ?>
-            </button>
-            <button onclick="window.print()" class="gc-button gc-button-outline">
-                <?php _e('Imprimir', 'gestao-coletiva'); ?>
+            </a>
+            <button type="button" onclick="window.print()" class="gc-button gc-button-outline">
+                <?php _e('Imprimir ou salvar em PDF', 'gestao-coletiva'); ?>
             </button>
         </div>
     </div>
@@ -682,95 +669,11 @@ $evolucao = [];
 <?php if (!empty($evolucao)): ?>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const canvas = document.getElementById('gcChartEvolucao');
-    if (canvas && canvas.getContext) {
-        const ctx = canvas.getContext('2d');
-        const data = <?php echo json_encode($evolucao); ?>;
-        
-        // Preparar dados para o gráfico
-        const labels = data.map(item => item.mes_ano);
-        const saldos = data.map(item => parseFloat(item.saldo_final));
-        
-        // Desenhar gráfico simples
-        gcDesenharGraficoLinha(ctx, labels, saldos, canvas.width, canvas.height);
-    }
+    gc_desenhar_grafico(
+        document.getElementById('gcChartEvolucao'),
+        <?php echo wp_json_encode(array_column($evolucao, 'data')); ?>,
+        <?php echo wp_json_encode(array_column($evolucao, 'saldo_acumulado')); ?>
+    );
 });
-
-function gcDesenharGraficoLinha(ctx, labels, data, width, height) {
-    const padding = 60;
-    const chartWidth = width - (padding * 2);
-    const chartHeight = height - (padding * 2);
-    
-    // Encontrar min e max para escala
-    const minVal = Math.min(...data);
-    const maxVal = Math.max(...data);
-    const range = maxVal - minVal;
-    
-    // Limpar canvas
-    ctx.clearRect(0, 0, width, height);
-    
-    // Fundo
-    ctx.fillStyle = '#f8f9fa';
-    ctx.fillRect(0, 0, width, height);
-    
-    // Grade
-    ctx.strokeStyle = '#e9ecef';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= 10; i++) {
-        const y = padding + (chartHeight / 10) * i;
-        ctx.beginPath();
-        ctx.moveTo(padding, y);
-        ctx.lineTo(width - padding, y);
-        ctx.stroke();
-    }
-    
-    // Linha principal
-    ctx.strokeStyle = '#0073aa';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    
-    data.forEach((value, index) => {
-        const x = padding + (chartWidth / (data.length - 1)) * index;
-        const y = padding + chartHeight - ((value - minVal) / range) * chartHeight;
-        
-        if (index === 0) {
-            ctx.moveTo(x, y);
-        } else {
-            ctx.lineTo(x, y);
-        }
-    });
-    
-    ctx.stroke();
-    
-    // Pontos
-    ctx.fillStyle = '#0073aa';
-    data.forEach((value, index) => {
-        const x = padding + (chartWidth / (data.length - 1)) * index;
-        const y = padding + chartHeight - ((value - minVal) / range) * chartHeight;
-        
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, 2 * Math.PI);
-        ctx.fill();
-    });
-    
-    // Labels nos eixos
-    ctx.fillStyle = '#666';
-    ctx.font = '12px Arial';
-    ctx.textAlign = 'center';
-    
-    // Eixo X
-    labels.forEach((label, index) => {
-        const x = padding + (chartWidth / (labels.length - 1)) * index;
-        ctx.fillText(label, x, height - 20);
-    });
-    
-    // Eixo Y
-    ctx.textAlign = 'right';
-    for (let i = 0; i <= 5; i++) {
-        const value = minVal + (range / 5) * i;
-        const y = padding + chartHeight - (chartHeight / 5) * i;
-        ctx.fillText('R$ ' + value.toFixed(0), padding - 10, y + 4);
-    }
-}
 </script>
 <?php endif; ?>

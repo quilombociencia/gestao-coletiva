@@ -25,6 +25,8 @@ class GC_Admin {
         add_action('wp_ajax_nopriv_gc_gerar_certificado', array($this, 'ajax_gerar_certificado'));
         add_action('wp_ajax_gc_verificar_certificado', array($this, 'ajax_verificar_certificado'));
         add_action('wp_ajax_nopriv_gc_verificar_certificado', array($this, 'ajax_verificar_certificado'));
+        add_action('wp_ajax_gc_exportar_csv', array($this, 'exportar_csv'));
+        add_action('wp_ajax_nopriv_gc_exportar_csv', array($this, 'exportar_csv'));
         
         add_action('wp_ajax_nopriv_gc_criar_lancamento', array($this, 'ajax_criar_lancamento'));
         add_action('wp_ajax_gc_buscar_lancamento', array($this, 'ajax_buscar_lancamento'));
@@ -734,7 +736,7 @@ class GC_Admin {
         // Buscar lançamento pelo número único
         $lancamento = GC_Lancamento::obter_por_numero($numero_unico);
         
-        if (!$lancamento) {
+        if (!$lancamento || !GC_Permissao::pode('ver', $lancamento->projeto_id)) {
             wp_send_json_error(__('Certificado não encontrado', 'gestao-coletiva'));
         }
         
@@ -762,6 +764,50 @@ class GC_Admin {
         wp_send_json_success($verificacao);
     }
     
+    /**
+     * Baixar o livro-caixa de um projeto no período. Só leitura, com o que a página já mostra
+     */
+    public function exportar_csv() {
+        $projeto = GC_Projeto::se_puder_ver(GC_Projeto::get_by_id(isset($_GET['projeto_id']) ? intval($_GET['projeto_id']) : 0));
+        if (!$projeto) {
+            wp_die(esc_html__('Projeto não encontrado.', 'gestao-coletiva'), '', array('response' => 404));
+        }
+        
+        list($inicio, $fim) = gc_periodo_do_pedido('inicio', 'fim');
+        $lancamentos = GC_Lancamento::listar(array(
+            'projeto_id' => $projeto->id,
+            'data_inicio' => $inicio . ' 00:00:00',
+            'data_fim' => $fim . ' 23:59:59',
+            'order' => 'data_criacao ASC'
+        ));
+        
+        nocache_headers();
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . sanitize_file_name("livro-caixa-{$projeto->slug}-{$inicio}-{$fim}.csv") . '"');
+        
+        // Um texto começado por estes sinais seria executado como fórmula pela planilha
+        $texto = function($valor) {
+            return preg_match('/^[=+\-@\t\r]/', $valor) ? "'" . $valor : $valor;
+        };
+        
+        $saida = fopen('php://output', 'w');
+        fwrite($saida, "\xEF\xBB\xBF");
+        fputcsv($saida, array('Data', 'Número', 'Descrição', 'Tipo', 'Valor', 'Estado', 'Autor'), ';', '"', '');
+        foreach ($lancamentos as $lancamento) {
+            $autor = gc_deve_mostrar_autoria_publica($lancamento) ? get_user_by('ID', $lancamento->autor_id) : null;
+            fputcsv($saida, array(
+                mysql2date('d/m/Y', $lancamento->data_criacao),
+                $lancamento->numero_unico,
+                $texto($lancamento->descricao_curta),
+                $lancamento->tipo === 'receita' ? 'Receita' : 'Despesa',
+                number_format($lancamento->valor, 2, ',', ''),
+                gc_estado_para_texto($lancamento->estado),
+                $texto($autor ? $autor->display_name : (gc_deve_mostrar_autoria_publica($lancamento) ? 'Usuário removido' : 'Anônimo'))
+            ), ';', '"', '');
+        }
+        exit;
+    }
+    
     public function ajax_obter_tipo_lancamento() {
         if (!isset($_POST['nonce']) || !wp_verify_nonce($_POST['nonce'], 'gc_nonce')) {
             wp_send_json_error(__('Nonce inválido', 'gestao-coletiva'));
@@ -777,7 +823,7 @@ class GC_Admin {
         
         $lancamento = GC_Lancamento::obter($id);
         
-        if (!$lancamento) {
+        if (!$lancamento || !GC_Permissao::pode('ver', $lancamento->projeto_id)) {
             wp_send_json_error(__('Lançamento não encontrado', 'gestao-coletiva'));
             return;
         }
@@ -844,6 +890,8 @@ class GC_Admin {
                 'data_criacao' => $lancamento->data_criacao,
                 'data_efetivacao' => $lancamento->data_efetivacao,
                 'anexos' => $lancamento->anexos,
+                'recorrencia' => $lancamento->recorrencia,
+                'recorrencia_ativa' => $lancamento->recorrencia_ativa,
                 'pode_gerar_certificado' => $pode_gerar_certificado,
                 'pode_contestar' => $pode_contestar
             );
@@ -1148,7 +1196,9 @@ class GC_Admin {
                 'valor' => $lancamento->valor,
                 'estado' => $lancamento->estado,
                 'data_criacao' => $lancamento->data_criacao,
-                'autor_nome' => $autor_lancamento ? $autor_lancamento->display_name : 'Usuário removido'
+                'autor_nome' => !gc_deve_mostrar_autoria_publica($lancamento) && !GC_Lancamento::eh_autor_ou_administra($lancamento)
+                    ? 'Anônimo'
+                    : ($autor_lancamento ? $autor_lancamento->display_name : 'Usuário removido')
             ),
             'pode_responder' => GC_Contestacao::pode_responder($contestacao_id),
             'pode_analisar' => GC_Contestacao::pode_analisar($contestacao_id),
@@ -1242,8 +1292,12 @@ class GC_Admin {
             $contestacao->autor_nome = $autor ? $autor->display_name : __('Usuário removido', 'gestao-coletiva');
         }
         
+        // Só o que a tela mostra: o lançamento completo revelaria quem doou como anônimo
         $dados = array(
-            'lancamento' => $lancamento,
+            'lancamento' => array(
+                'id' => $lancamento->id,
+                'numero_unico' => $lancamento->numero_unico
+            ),
             'contestacoes' => $contestacoes
         );
         

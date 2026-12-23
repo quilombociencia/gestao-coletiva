@@ -3,7 +3,7 @@
  * Plugin Name: Gestão Coletiva
  * Plugin URI: https://github.com/quilombociencia/gestao-coletiva
  * Description: Plugin para gestão coletiva de recursos do projeto, permite a arrecadação, gestão e prestação de contas em tempo real. Desenvolvido com auxílio de IA Claude (Anthropic) como ferramenta de desenvolvimento.
- * Version: 2.0.2
+ * Version: 2.0.3
  * Author: Quilombo Ciência
  * License: GPL/GNU 3.0
  * Text Domain: gestao-coletiva
@@ -18,10 +18,13 @@ if (!defined('ABSPATH')) {
 // Define constants
 define('GC_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('GC_PLUGIN_PATH', plugin_dir_path(__FILE__));
-define('GC_VERSION', '2.0.2'); // manter igual a Version no cabeçalho
+define('GC_VERSION', '2.0.3'); // manter igual a Version no cabeçalho
 
 // Main plugin class
 class GestaoColetiva {
+    
+    const SHORTCODES = array('gc_painel', 'gc_lancamentos', 'gc_livro_caixa', 'gc_verificar_certificado', 'gc_projetos_lista',
+        'gc_projeto_painel', 'gc_projeto_lancamentos', 'gc_projeto_livro_caixa');
     
     public function __construct() {
         add_action('plugins_loaded', array($this, 'init'));
@@ -162,6 +165,7 @@ class GestaoColetiva {
         add_action('init', array($this, 'setup_rewrite_rules'));
         add_filter('query_vars', array($this, 'add_query_vars'));
         add_action('template_redirect', array($this, 'handle_project_urls'));
+        add_filter('pre_do_shortcode_tag', array($this, 'shortcode_sem_cache'), 10, 2);
     }
     
     public function activate() {
@@ -535,6 +539,33 @@ class GestaoColetiva {
     }
     
     /**
+     * Pedir aos plugins de cache que não guardem a página atual: o código de segurança dos
+     * formulários vence em até 24 horas, e saldo e lançamentos precisam ser os atuais
+     */
+    private static function nao_guardar_pagina() {
+        if (!defined('DONOTCACHEPAGE')) {
+            define('DONOTCACHEPAGE', true);
+        }
+        if (!headers_sent()) {
+            nocache_headers();
+        }
+        // O WP Fastest Cache ignora os dois sinais acima e tem função própria
+        if (function_exists('wpfc_exclude_current_page')) {
+            wpfc_exclude_current_page();
+        }
+    }
+    
+    /**
+     * Páginas com shortcodes da Gestão Coletiva também não são guardadas
+     */
+    public function shortcode_sem_cache($resultado, $tag) {
+        if (in_array($tag, self::SHORTCODES, true)) {
+            self::nao_guardar_pagina();
+        }
+        return $resultado;
+    }
+    
+    /**
      * Manipular URLs de projetos e renderizar conteúdo apropriado
      */
     public function handle_project_urls() {
@@ -549,6 +580,8 @@ class GestaoColetiva {
         if (!$gc_page) {
             return;
         }
+        
+        self::nao_guardar_pagina();
         
         // Garantir que as classes necessárias estejam carregadas
         if (!class_exists('GC_Projeto')) {

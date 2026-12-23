@@ -9,7 +9,7 @@ O **Gestão Coletiva** é um plugin WordPress para gestão transparente e coleti
 **Autor**: Quilombo Ciência (https://github.com/quilombociencia)  
 **Repositório**: https://github.com/quilombociencia/gestao-coletiva  
 **Licença**: GPL/GNU 3.0  
-**Versão**: 2.0.2
+**Versão**: 2.0.3
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 

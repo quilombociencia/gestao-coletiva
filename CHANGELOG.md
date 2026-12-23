@@ -7,6 +7,11 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.0.3] - 2026-12-23
+
+### Corrigido
+- Plugins de cache, inclusive o WP Fastest Cache, não guardam mais as páginas da Gestão Coletiva: o formulário de doação parava de funcionar quando o código de segurança da cópia vencia, e o saldo ficava desatualizado
+
 ## [2.0.2] - 2026-12-23
 
 ### Adicionado

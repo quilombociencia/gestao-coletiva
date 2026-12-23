@@ -1,9 +1,12 @@
 <?php
-$numero = isset($_GET['numero']) ? sanitize_text_field($_GET['numero']) : '';
+$numero = isset($_GET['numero']) ? sanitize_text_field(wp_unslash($_GET['numero'])) : '';
 $lancamento = null;
 
 if (!empty($numero)) {
-    $lancamento = GC_Lancamento::obter_por_numero($numero);
+    $lancamento = GC_Lancamento::obter_por_numero(strtoupper(trim($numero, " #")));
+    if ($lancamento && !GC_Permissao::pode('ver', $lancamento->projeto_id)) {
+        $lancamento = null;
+    }
 }
 ?>
 
@@ -113,8 +116,8 @@ if (!empty($numero)) {
                             // Estados que permitem gerar certificado
                             $estados_certificado = array('efetivado', 'confirmado', 'aceito', 'retificado_comunidade');
                             $user_id = get_current_user_id();
-                            $eh_autor = ($lancamento->autor_id == $user_id);
-                            $eh_admin = current_user_can('manage_options');
+                            $eh_autor = $user_id && $lancamento->autor_id == $user_id;
+                            $eh_admin = GC_Permissao::pode('administrar', $lancamento->projeto_id);
                             $pode_gerar = in_array($lancamento->estado, $estados_certificado) && 
                                         $lancamento->tipo === 'receita' && 
                                         ($eh_autor || $eh_admin);
@@ -143,7 +146,6 @@ if (!empty($numero)) {
                     <ul>
                         <li><?php _e('Certifique-se de que o número está no formato correto (ex: GC2024000001)', 'gestao-coletiva'); ?></li>
                         <li><?php _e('Verifique se não há espaços em branco no início ou fim do número', 'gestao-coletiva'); ?></li>
-                        <li><?php _e('O número é case-sensitive, use letras maiúsculas', 'gestao-coletiva'); ?></li>
                         <li>
                             <a href="<?php echo admin_url('admin.php?page=gc-lancamentos'); ?>">
                                 <?php _e('Ver todos os lançamentos', 'gestao-coletiva'); ?>

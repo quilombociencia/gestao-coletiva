@@ -3,8 +3,12 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-$data_inicio = isset($_GET['data_inicio']) ? sanitize_text_field($_GET['data_inicio']) : date('Y-m-01');
-$data_fim = isset($_GET['data_fim']) ? sanitize_text_field($_GET['data_fim']) : date('Y-m-t');
+if (!GC_Permissao::pode('ver', get_option('gc_projeto_padrao_id', 1))) {
+    echo '<p>' . esc_html__('Projeto não encontrado.', 'gestao-coletiva') . '</p>';
+    return;
+}
+
+list($data_inicio, $data_fim) = gc_periodo_do_pedido('data_inicio', 'data_fim');
 $incluir_previsoes = isset($_GET['incluir_previsoes']) ? (bool)$_GET['incluir_previsoes'] : false;
 
 if ($incluir_previsoes) {
@@ -90,7 +94,7 @@ if ($incluir_previsoes) {
                     <div class="gc-balanco-item">
                         <span class="gc-label"><?php _e('Saldo Inicial:', 'gestao-coletiva'); ?></span>
                         <span class="gc-valor <?php echo ($relatorio['saldo_inicial'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                            R$ <?php echo number_format(abs($relatorio['saldo_inicial']), 2, ',', '.'); ?>
+                            <?php echo gc_valor_em_reais($relatorio['saldo_inicial']); ?>
                         </span>
                     </div>
                     
@@ -125,7 +129,7 @@ if ($incluir_previsoes) {
                     <div class="gc-balanco-item gc-saldo-final">
                         <span class="gc-label"><?php _e('Saldo Previsto:', 'gestao-coletiva'); ?></span>
                         <span class="gc-valor gc-valor-destaque <?php echo ($relatorio['saldo_previsto'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                            R$ <?php echo number_format(abs($relatorio['saldo_previsto']), 2, ',', '.'); ?>
+                            <?php echo gc_valor_em_reais($relatorio['saldo_previsto']); ?>
                         </span>
                     </div>
                 </div>
@@ -135,7 +139,7 @@ if ($incluir_previsoes) {
                     <div class="gc-balanco-item">
                         <span class="gc-label"><?php _e('Saldo Inicial:', 'gestao-coletiva'); ?></span>
                         <span class="gc-valor <?php echo ($relatorio['saldo_inicial'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                            R$ <?php echo number_format(abs($relatorio['saldo_inicial']), 2, ',', '.'); ?>
+                            <?php echo gc_valor_em_reais($relatorio['saldo_inicial']); ?>
                         </span>
                     </div>
                     
@@ -156,7 +160,7 @@ if ($incluir_previsoes) {
                     <div class="gc-balanco-item gc-saldo-final">
                         <span class="gc-label"><?php _e('Saldo Final:', 'gestao-coletiva'); ?></span>
                         <span class="gc-valor gc-valor-destaque <?php echo ($relatorio['saldo_final'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                            R$ <?php echo number_format(abs($relatorio['saldo_final']), 2, ',', '.'); ?>
+                            <?php echo gc_valor_em_reais($relatorio['saldo_final']); ?>
                         </span>
                     </div>
                 </div>
@@ -170,7 +174,7 @@ if ($incluir_previsoes) {
         <div class="gc-card">
             <h3><?php _e('Evolução do Saldo', 'gestao-coletiva'); ?></h3>
             <div id="gc-chart-evolucao" class="gc-chart-container">
-                <canvas id="gc-canvas-evolucao"></canvas>
+                <canvas id="gc-canvas-evolucao" style="width: 100%; height: 300px;"></canvas>
             </div>
         </div>
     </div>
@@ -227,16 +231,21 @@ if ($incluir_previsoes) {
                     <tbody>
                         <?php foreach ($todos_lancamentos as $lancamento): ?>
                         <?php 
-                        $eh_previsto = isset($lancamento->lancamento_pai_id) || $lancamento->estado === 'previsto';
+                        $eh_previsto = $lancamento->estado === 'previsto';
+                        $eh_projecao = !$lancamento->id;
                         $class_extra = $eh_previsto ? ' gc-lancamento-previsto' : ' gc-lancamento-realizado';
-                        $contador_contestacoes = GC_Lancamento::contar_contestacoes($lancamento->id);
+                        $contador_contestacoes = $eh_projecao ? 0 : GC_Lancamento::contar_contestacoes($lancamento->id);
                         $deve_mostrar_autoria = gc_deve_mostrar_autoria_publica($lancamento);
                         $autor = $deve_mostrar_autoria ? get_user_by('ID', $lancamento->autor_id) : null;
                         ?>
                         <tr class="gc-lancamento-row gc-tipo-<?php echo $lancamento->tipo; ?> gc-estado-<?php echo $lancamento->estado; ?><?php echo $class_extra; ?>">
                             <td><?php echo date('d/m/Y', strtotime($lancamento->data_criacao)); ?></td>
                             <td class="gc-numero-lancamento">
-                                <strong>#<?php echo esc_html($lancamento->numero_unico); ?></strong>
+                                <?php if ($eh_projecao): ?>
+                                    <em><?php _e('Recorrência futura', 'gestao-coletiva'); ?></em>
+                                <?php else: ?>
+                                    <strong>#<?php echo esc_html($lancamento->numero_unico); ?></strong>
+                                <?php endif; ?>
                                 <?php if ($eh_previsto): ?>
                                     <small class="gc-previsto-badge">Previsto</small>
                                 <?php endif; ?>
@@ -291,7 +300,7 @@ if ($incluir_previsoes) {
                                 <button type="button" class="gc-btn gc-btn-small gc-ver-lancamento" data-numero="<?php echo esc_attr($lancamento->numero_unico); ?>">
                                     <?php _e('Ver', 'gestao-coletiva'); ?>
                                 </button>
-                                <?php if ($contador_contestacoes > 0): ?>
+                                <?php if ($contador_contestacoes > 0 && is_user_logged_in()): ?>
                                     <button type="button" class="gc-btn gc-btn-small gc-ver-contestacoes-publico" data-id="<?php echo $lancamento->id; ?>" style="margin-left: 5px;">
                                         <?php _e('Contestações', 'gestao-coletiva'); ?> (<?php echo $contador_contestacoes; ?>)
                                     </button>
@@ -314,220 +323,22 @@ if ($incluir_previsoes) {
 
 <script type="text/javascript">
 jQuery(document).ready(function($) {
-    // Períodos rápidos
-    $('.gc-periodo-rapido').on('click', function() {
-        var periodo = $(this).data('periodo');
-        var hoje = new Date();
-        var inicio, fim;
-        
-        switch(periodo) {
-            case 'mes-atual':
-                inicio = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
-                fim = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
-                break;
-            case 'mes-anterior':
-                inicio = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
-                fim = new Date(hoje.getFullYear(), hoje.getMonth(), 0);
-                break;
-            case 'ano-atual':
-                inicio = new Date(hoje.getFullYear(), 0, 1);
-                fim = new Date(hoje.getFullYear(), 11, 31);
-                break;
-            case 'tudo':
-                inicio = new Date(2020, 0, 1);
-                fim = hoje;
-                break;
-        }
-        
-        if (inicio && fim) {
-            $('#data_inicio').val(inicio.toISOString().split('T')[0]);
-            $('#data_fim').val(fim.toISOString().split('T')[0]);
-            $('.gc-form-periodo').submit();
-        }
-    });
-    
-    // Ver lançamento individual
-    $('.gc-ver-lancamento').on('click', function() {
-        var numero = $(this).data('numero');
-        if (numero) {
-            // Buscar e exibir via AJAX em modal em vez de redirecionar
-            gc_buscar_lancamento_ajax(numero);
-        }
-    });
-    
-    // Gráfico de evolução (se tiver dados)
     <?php if (!empty($relatorio['evolucao_diaria'])): ?>
-    var chartData = {
-        labels: [<?php echo "'" . implode("','", array_column($relatorio['evolucao_diaria'], 'data')) . "'"; ?>],
-        datasets: [{
-            label: '<?php _e("Saldo Acumulado", "gestao-coletiva"); ?>',
-            data: [<?php echo implode(',', array_column($relatorio['evolucao_diaria'], 'saldo_acumulado')); ?>],
-            borderColor: 'rgb(75, 192, 192)',
-            backgroundColor: 'rgba(75, 192, 192, 0.2)',
-            tension: 0.1
-        }]
-    };
-    
-    // Implementar gráfico simples com Canvas ou biblioteca externa
-    gc_desenhar_grafico_evolucao(chartData);
+    gc_desenhar_grafico(
+        document.getElementById('gc-canvas-evolucao'),
+        <?php echo wp_json_encode(array_column($relatorio['evolucao_diaria'], 'data')); ?>,
+        <?php echo wp_json_encode(array_column($relatorio['evolucao_diaria'], $eh_relatorio_previsao ? 'saldo_com_previsao' : 'saldo_acumulado')); ?>
+    );
     <?php endif; ?>
     
-    function gc_desenhar_grafico_evolucao(data) {
-        // Implementação simplificada do gráfico
-        // Em produção, usar Chart.js ou similar
-        var canvas = document.getElementById('gc-canvas-evolucao');
-        if (canvas) {
-            var ctx = canvas.getContext('2d');
-            canvas.width = canvas.offsetWidth;
-            canvas.height = 300;
-            
-            // Desenho básico do gráfico
-            ctx.fillStyle = 'rgba(75, 192, 192, 0.2)';
-            ctx.fillRect(0, canvas.height - 50, canvas.width, 50);
-            
-            ctx.fillStyle = '#333';
-            ctx.font = '14px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText('<?php _e("Gráfico de evolução (implementação simplificada)", "gestao-coletiva"); ?>', canvas.width/2, canvas.height/2);
-        }
-    }
-    
-    // Funcionalidade das abas de previsão
+    // Abas de previsão
     $('.gc-tab-btn').on('click', function() {
-        var $btn = $(this);
-        var tab = $btn.data('tab');
-        
-        // Atualizar visual das abas
+        var tab = $(this).data('tab');
         $('.gc-tab-btn').removeClass('active');
-        $btn.addClass('active');
-        
-        // Filtrar lançamentos baseado na aba
-        var $rows = $('.gc-lancamento-row');
-        
-        switch(tab) {
-            case 'todos':
-                $rows.show();
-                break;
-            case 'realizados':
-                $rows.hide();
-                $('.gc-lancamento-realizado').show();
-                break;
-            case 'previstos':
-                $rows.hide();
-                $('.gc-lancamento-previsto').show();
-                break;
-        }
+        $(this).addClass('active');
+        $('.gc-lancamento-row').toggle(tab === 'todos');
+        if (tab === 'realizados') $('.gc-lancamento-realizado').show();
+        if (tab === 'previstos') $('.gc-lancamento-previsto').show();
     });
-    
-    // Ver contestações de um lançamento (público)
-    $(document).on('click', '.gc-ver-contestacoes-publico', function() {
-        var lancamentoId = $(this).data('id');
-        gc_abrir_modal_lista_contestacoes_publico(lancamentoId);
-    });
-    
-    // Sistema de modal simples para views públicas (definir apenas uma vez)
-    if (typeof gc_abrir_modal_publico === 'undefined') {
-        window.gc_abrir_modal_publico = function(content) {
-            var $modal = $('<div class="gc-modal-overlay-publico">').css({
-                position: 'fixed',
-                top: 0,
-                left: 0,
-                width: '100%',
-                height: '100%',
-                backgroundColor: 'rgba(0, 0, 0, 0.7)',
-                zIndex: 999999,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-            });
-            
-            var $modalContent = $('<div class="gc-modal-content-publico">').css({
-                backgroundColor: 'white',
-                padding: '20px',
-                borderRadius: '8px',
-                maxWidth: '90%',
-                maxHeight: '90%',
-                overflow: 'auto',
-                position: 'relative'
-            }).html(content);
-            
-            $modal.append($modalContent);
-            $('body').append($modal);
-            
-            // Fechar ao clicar fora do modal
-            $modal.on('click', function(e) {
-                if (e.target === this) {
-                    gc_fechar_modal_publico();
-                }
-            });
-            
-            // Fechar com ESC
-            $(document).on('keydown.gc-modal', function(e) {
-                if (e.keyCode === 27) {
-                    gc_fechar_modal_publico();
-                }
-            });
-        };
-        
-        window.gc_fechar_modal_publico = function() {
-            $('.gc-modal-overlay-publico').remove();
-            $(document).off('keydown.gc-modal');
-        };
-        
-        window.gc_abrir_modal_lista_contestacoes_publico = function(lancamentoId) {
-            $.ajax({
-                url: gc_ajax.ajax_url,
-                type: 'POST',
-                data: {
-                    action: 'gc_listar_contestacoes_lancamento',
-                    lancamento_id: lancamentoId,
-                    nonce: gc_ajax.nonce
-                },
-                success: function(response) {
-                    if (response.success) {
-                        var dados = response.data;
-                        var html = '<div class="gc-modal-lista-contestacoes-publico">';
-                        html += '<h3>Contestações do Lançamento #' + dados.lancamento.numero_unico + '</h3>';
-                        
-                        if (dados.contestacoes.length > 0) {
-                            html += '<table style="width: 100%; border-collapse: collapse; margin: 15px 0;">';
-                            html += '<thead><tr style="background: #f1f1f1;">';
-                            html += '<th style="padding: 10px; border: 1px solid #ddd; text-align: left;">Tipo</th>';
-                            html += '<th style="padding: 10px; border: 1px solid #ddd; text-align: left;">Estado</th>';
-                            html += '<th style="padding: 10px; border: 1px solid #ddd; text-align: left;">Data</th>';
-                            html += '<th style="padding: 10px; border: 1px solid #ddd; text-align: left;">Descrição</th>';
-                            html += '</tr></thead>';
-                            html += '<tbody>';
-                            
-                            dados.contestacoes.forEach(function(contestacao) {
-                                html += '<tr>';
-                                html += '<td style="padding: 10px; border: 1px solid #ddd;">' + contestacao.tipo + '</td>';
-                                html += '<td style="padding: 10px; border: 1px solid #ddd;"><span class="gc-badge gc-contestacao-' + contestacao.estado + '">' + contestacao.estado.replace(/_/g, ' ') + '</span></td>';
-                                html += '<td style="padding: 10px; border: 1px solid #ddd;">' + new Date(contestacao.data_criacao).toLocaleDateString('pt-BR') + '</td>';
-                                html += '<td style="padding: 10px; border: 1px solid #ddd;">' + (contestacao.descricao.length > 100 ? contestacao.descricao.substring(0, 100) + '...' : contestacao.descricao) + '</td>';
-                                html += '</tr>';
-                            });
-                            
-                            html += '</tbody></table>';
-                        } else {
-                            html += '<p>Nenhuma contestação encontrada para este lançamento.</p>';
-                        }
-                        
-                        html += '<div style="text-align: center; margin-top: 20px;">';
-                        html += '<button type="button" onclick="gc_fechar_modal_publico()" style="padding: 10px 20px; background: #0073aa; color: white; border: none; border-radius: 4px; cursor: pointer;">Fechar</button>';
-                        html += '</div>';
-                        html += '</div>';
-                        
-                        gc_abrir_modal_publico(html);
-                    } else {
-                        alert('Erro: ' + response.data);
-                    }
-                },
-                error: function() {
-                    alert('Erro ao carregar contestações');
-                }
-            });
-        };
-    }
 });
 </script>

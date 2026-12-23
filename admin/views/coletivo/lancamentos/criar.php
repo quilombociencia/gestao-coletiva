@@ -1,12 +1,16 @@
 <?php
+$fundo_id = GC_Permissao::fundo_do_pedido($_GET);
+$pode_despesa = GC_Permissao::pode('lancar_despesa', $fundo_id);
 $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'receita';
 ?>
 
 <div class="wrap">
     <h1><?php _e('Criar Lançamento', 'gestao-coletiva'); ?></h1>
+    <?php GC_Permissao::seletor('gc-lancamentos', 'criar'); ?>
     
     <form id="gc-form-lancamento" method="post" enctype="multipart/form-data">
         <?php wp_nonce_field('gc_nonce', 'gc_nonce'); ?>
+        <input type="hidden" name="projeto_id" value="<?php echo $fundo_id; ?>">
         
         <table class="form-table">
             <tr>
@@ -18,9 +22,11 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
                         <option value="receita" <?php selected($tipo_default, 'receita'); ?>>
                             <?php _e('Inclusão de Fundos (Receita)', 'gestao-coletiva'); ?>
                         </option>
+                        <?php if ($pode_despesa): ?>
                         <option value="despesa" <?php selected($tipo_default, 'despesa'); ?>>
                             <?php _e('Inclusão de Despesa', 'gestao-coletiva'); ?>
                         </option>
+                        <?php endif; ?>
                     </select>
                 </td>
             </tr>
@@ -104,8 +110,8 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
                 
                 <div class="gc-pix-info">
                     <?php 
-                    $chave_pix = GC_Database::get_setting('chave_pix');
-                    $nome_beneficiario = GC_Database::get_setting('nome_beneficiario_pix');
+                    $chave_pix = GC_Database::get_setting_by_project('chave_pix', $fundo_id);
+                    $nome_beneficiario = GC_Database::get_setting_by_project('nome_beneficiario_pix', $fundo_id);
                     ?>
                     <?php if (!empty($chave_pix)): ?>
                         <p><strong><?php _e('Chave PIX:', 'gestao-coletiva'); ?></strong> <span style="font-family: monospace; background: #f1f1f1; padding: 2px 6px; border-radius: 3px;"><?php echo esc_html($chave_pix); ?></span></p>
@@ -168,6 +174,7 @@ jQuery(document).ready(function($) {
             type: 'POST',
             data: {
                 action: 'gc_verificar_limite_anonimo',
+                projeto_id: <?php echo $fundo_id; ?>,
                 valor: valor,
                 nonce: gc_ajax.nonce
             },

@@ -15,7 +15,7 @@ $configuracoes = array(
     'prazo_publicacao_disputa_horas' => GC_Database::get_setting('prazo_publicacao_disputa_horas'),
     'prazo_resolucao_disputa_dias' => GC_Database::get_setting('prazo_resolucao_disputa_dias'),
     'limite_contestacoes_por_lancamento' => GC_Database::get_setting('limite_contestacoes_por_lancamento'),
-    'valor_maximo_doacao_anonima' => GC_Database::get_setting('valor_maximo_doacao_anonima') ?: '100.00',
+    'valor_maximo_doacao_anonima' => GC_Permissao::limite_geral(),
     'texto_agradecimento_certificado' => GC_Database::get_setting('texto_agradecimento_certificado'),
     'chave_pix' => GC_Database::get_setting('chave_pix'),
     'nome_beneficiario_pix' => GC_Database::get_setting('nome_beneficiario_pix')
@@ -23,14 +23,22 @@ $configuracoes = array(
 ?>
 
 <div class="wrap">
-    <h1><?php _e('Configurações - Gestão Coletiva', 'gestao-coletiva'); ?></h1>
+    <h1 class="wp-heading-inline">
+        ⚙️ <?php _e('Configurações Globais - Plugin', 'gestao-coletiva'); ?>
+    </h1>
+    
+    <p class="description">
+        <?php _e('Configure as definições globais que afetam todo o sistema e todos os projetos.', 'gestao-coletiva'); ?>
+    </p>
+    
+    <hr class="wp-header-end">
     
     <form id="gc-form-configuracoes" method="post">
         <?php wp_nonce_field('gc_nonce', 'gc_nonce'); ?>
         
         <h2><?php _e('Identidade Visual', 'gestao-coletiva'); ?></h2>
         <p class="description">
-            <?php _e('Configure a aparência e identidade visual do sistema.', 'gestao-coletiva'); ?>
+            <?php _e('Configure a aparência e identidade visual global do sistema.', 'gestao-coletiva'); ?>
         </p>
         
         <table class="form-table">
@@ -65,7 +73,7 @@ $configuracoes = array(
                         </div>
                         
                         <p class="description">
-                            <?php _e('Recomendado: PNG ou JPG, máximo 300x150px. O logo será usado nos certificados e cabeçalhos administrativos.', 'gestao-coletiva'); ?>
+                            <?php _e('Logo usado em certificados, cabeçalhos administrativos e comunicações oficiais da plataforma.', 'gestao-coletiva'); ?>
                         </p>
                     </div>
                 </td>
@@ -74,7 +82,7 @@ $configuracoes = array(
         
         <h2><?php _e('Prazos do Sistema', 'gestao-coletiva'); ?></h2>
         <p class="description">
-            <?php _e('Configure os prazos em horas ou dias para cada etapa do processo de gestão coletiva.', 'gestao-coletiva'); ?>
+            <?php _e('Prazos globais aplicados a todos os projetos da plataforma.', 'gestao-coletiva'); ?>
         </p>
         
         <table class="form-table">
@@ -92,7 +100,7 @@ $configuracoes = array(
                            min="1" 
                            class="small-text">
                     <p class="description">
-                        <?php _e('Tempo para um administrador conferir o crédito em conta ou os recibos de despesa.', 'gestao-coletiva'); ?>
+                        <?php _e('Tempo para administrador conferir créditos ou recibos de despesa.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>
@@ -111,7 +119,7 @@ $configuracoes = array(
                            min="1" 
                            class="small-text">
                     <p class="description">
-                        <?php _e('Tempo para que o autor do lançamento ou administrador responda às contestações.', 'gestao-coletiva'); ?>
+                        <?php _e('Tempo para responder contestações em qualquer projeto.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>
@@ -130,7 +138,7 @@ $configuracoes = array(
                            min="1" 
                            class="small-text">
                     <p class="description">
-                        <?php _e('Tempo para que o autor da contestação analise a resposta recebida.', 'gestao-coletiva'); ?>
+                        <?php _e('Tempo para quem contestou analisar a resposta. Sem análise no prazo, a resposta vale como aceita.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>
@@ -149,7 +157,7 @@ $configuracoes = array(
                            min="1" 
                            class="small-text">
                     <p class="description">
-                        <?php _e('Tempo para publicar um texto no blog com detalhamento da disputa.', 'gestao-coletiva'); ?>
+                        <?php _e('Tempo para publicar disputas no blog.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>
@@ -168,15 +176,15 @@ $configuracoes = array(
                            min="1" 
                            class="small-text">
                     <p class="description">
-                        <?php _e('Tempo em dias para votação da comunidade sobre disputas publicadas.', 'gestao-coletiva'); ?>
+                        <?php _e('Tempo para votação comunitária sobre disputas.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>
         </table>
         
-        <h2><?php _e('Limites de Contestações', 'gestao-coletiva'); ?></h2>
+        <h2><?php _e('Limites e Regras Globais', 'gestao-coletiva'); ?></h2>
         <p class="description">
-            <?php _e('Configure as limitações para o sistema de contestações.', 'gestao-coletiva'); ?>
+            <?php _e('Limitações aplicadas a todos os projetos da plataforma.', 'gestao-coletiva'); ?>
         </p>
         
         <table class="form-table">
@@ -195,34 +203,34 @@ $configuracoes = array(
                            class="small-text"
                            placeholder="<?php _e('Deixe em branco para ilimitado', 'gestao-coletiva'); ?>">
                     <p class="description">
-                        <?php _e('Número máximo de contestações que um lançamento pode receber. Deixe em branco para permitir contestações ilimitadas.', 'gestao-coletiva'); ?>
+                        <?php _e('Número máximo de contestações por lançamento em qualquer projeto.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>
             
             <tr>
-                <th scope="row">
-                    <label for="valor_maximo_doacao_anonima">
-                        <?php _e('Valor Máximo para Doações Anônimas (R$)', 'gestao-coletiva'); ?>
-                    </label>
-                </th>
+                <th scope="row"><?php _e('Limite para doações anônimas', 'gestao-coletiva'); ?></th>
                 <td>
-                    <input type="number" 
-                           name="valor_maximo_doacao_anonima" 
-                           id="valor_maximo_doacao_anonima" 
-                           value="<?php echo esc_attr($configuracoes['valor_maximo_doacao_anonima']); ?>" 
-                           min="0" 
-                           step="0.01"
-                           class="small-text"
-                           placeholder="<?php _e('Deixe em branco para permitir todas', 'gestao-coletiva'); ?>">
+                    <fieldset>
+                        <label><input type="radio" name="limite_anonimo_modo" value="unico" <?php checked(GC_Permissao::limite_unico()); ?>>
+                            <?php _e('Único: o mesmo valor para todos os projetos', 'gestao-coletiva'); ?></label><br>
+                        <label><input type="radio" name="limite_anonimo_modo" value="projeto" <?php checked(!GC_Permissao::limite_unico()); ?>>
+                            <?php _e('Por projeto: cada um pode definir o seu; quem não definir usa este', 'gestao-coletiva'); ?></label>
+                    </fieldset>
+                    <p>
+                        <label for="valor_maximo_doacao_anonima"><?php _e('Valor (R$):', 'gestao-coletiva'); ?></label>
+                        <input type="number" name="valor_maximo_doacao_anonima" id="valor_maximo_doacao_anonima"
+                               value="<?php echo esc_attr($configuracoes['valor_maximo_doacao_anonima']); ?>"
+                               min="0" step="0.01" style="width: 10em;" placeholder="100,00">
+                    </p>
                     <p class="description">
-                        <?php _e('Doações acima deste valor terão a autoria sempre visível publicamente. Despesas sempre mostram autoria. Deixe em branco para permitir doações anônimas de qualquer valor.', 'gestao-coletiva'); ?>
+                        <?php _e('Acima deste valor, só contribui quem tem cadastro no site, e a autoria aparece. Zero exige cadastro para qualquer valor.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>
         </table>
         
-        <h2><?php _e('Textos e Mensagens', 'gestao-coletiva'); ?></h2>
+        <h2><?php _e('Textos e Mensagens Globais', 'gestao-coletiva'); ?></h2>
         
         <table class="form-table">
             <tr>
@@ -238,22 +246,22 @@ $configuracoes = array(
                               cols="50" 
                               class="large-text"><?php echo esc_textarea($configuracoes['texto_agradecimento_certificado']); ?></textarea>
                     <p class="description">
-                        <?php _e('Texto que aparecerá nos certificados de doação para agradecer os contribuidores.', 'gestao-coletiva'); ?>
+                        <?php _e('Texto padrão nos certificados de doação da plataforma.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>
         </table>
         
-        <h2><?php _e('Configurações PIX', 'gestao-coletiva'); ?></h2>
+        <h2><?php _e('🏛️ Configurações do Coletivo', 'gestao-coletiva'); ?></h2>
         <p class="description">
-            <?php _e('Configure a chave PIX para facilitar as doações ao projeto.', 'gestao-coletiva'); ?>
+            <?php _e('Configurações do coletivo principal da plataforma. Essas configurações podem ser herdadas ou sobrescritas por trilhas/projetos específicos.', 'gestao-coletiva'); ?>
         </p>
         
         <table class="form-table">
             <tr>
                 <th scope="row">
                     <label for="chave_pix">
-                        <?php _e('Chave PIX', 'gestao-coletiva'); ?>
+                        <?php _e('Chave PIX do Coletivo', 'gestao-coletiva'); ?>
                     </label>
                 </th>
                 <td>
@@ -264,7 +272,7 @@ $configuracoes = array(
                            class="regular-text"
                            placeholder="<?php _e('exemplo@email.com, CPF, telefone, ou chave aleatória', 'gestao-coletiva'); ?>">
                     <p class="description">
-                        <?php _e('Informe a chave PIX para recebimento das doações (email, CPF, celular ou chave aleatória).', 'gestao-coletiva'); ?>
+                        <?php _e('Chave PIX da organização para doações diretas ao coletivo.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>
@@ -272,7 +280,7 @@ $configuracoes = array(
             <tr>
                 <th scope="row">
                     <label for="nome_beneficiario_pix">
-                        <?php _e('Nome do Beneficiário', 'gestao-coletiva'); ?>
+                        <?php _e('Nome do Beneficiário do Coletivo', 'gestao-coletiva'); ?>
                     </label>
                 </th>
                 <td>
@@ -283,13 +291,58 @@ $configuracoes = array(
                            class="regular-text"
                            placeholder="<?php _e('Nome completo do titular da conta', 'gestao-coletiva'); ?>">
                     <p class="description">
-                        <?php _e('Nome completo do titular da conta PIX que aparecerá para os doadores.', 'gestao-coletiva'); ?>
+                        <?php _e('Nome que aparecerá para doadores do coletivo.', 'gestao-coletiva'); ?>
                     </p>
+                </td>
+            </tr>
+            
+            <!-- Configurações específicas do coletivo -->
+            <?php 
+            $coletivo_id = (int) get_option('gc_projeto_padrao_id', 1);
+            $coletivo = GC_Projeto::get_by_id($coletivo_id);
+            $configuracoes_coletivo = $coletivo ? GC_Projeto::get_configurations($coletivo_id) : array();
+            ?>
+            
+            <tr>
+                <th colspan="2">
+                    <h3 style="margin: 20px 0 10px 0; color: #23282d;"><?php _e('Configurações Específicas do Coletivo', 'gestao-coletiva'); ?></h3>
+                </th>
+            </tr>
+            
+            <tr>
+                <th scope="row">
+                    <label for="chave_pix_coletivo_especifica">
+                        <?php _e('PIX Específico do Coletivo', 'gestao-coletiva'); ?>
+                    </label>
+                </th>
+                <td>
+                    <input type="text" 
+                           name="chave_pix_coletivo_especifica" 
+                           id="chave_pix_coletivo_especifica" 
+                           value="<?php echo esc_attr($configuracoes_coletivo['chave_pix_projeto'] ?? ''); ?>" 
+                           class="regular-text"
+                           placeholder="<?php _e('Deixe em branco para usar PIX principal', 'gestao-coletiva'); ?>">
+                    <p class="description">
+                        <?php _e('PIX específico apenas para doações ao coletivo. Se vazio, usa o PIX principal.', 'gestao-coletiva'); ?>
+                    </p>
+                </td>
+            </tr>
+            
+            <tr>
+                <th scope="row">
+                    <label for="limite_anonimo_coletivo"><?php _e('Limite para doações anônimas ao Coletivo (R$)', 'gestao-coletiva'); ?></label>
+                </th>
+                <td>
+                    <input type="number" name="limite_anonimo_coletivo" id="limite_anonimo_coletivo"
+                           value="<?php echo esc_attr(GC_Permissao::limite_do_projeto($coletivo_id)); ?>"
+                           min="0" step="0.01" style="width: 10em;" <?php disabled(GC_Permissao::limite_unico()); ?>>
+                    <p class="description"><strong><?php echo esc_html(GC_Permissao::descricao_do_limite($coletivo_id)); ?></strong></p>
+                    <p class="description"><?php _e('Só vale na opção "Por projeto". Vazio usa o valor geral, definido acima.', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
         </table>
         
-        <?php submit_button(__('Salvar Configurações', 'gestao-coletiva'), 'primary', 'submit', true, array('id' => 'submit-configuracoes')); ?>
+        <?php submit_button(__('Salvar Configurações do Coletivo', 'gestao-coletiva'), 'primary', 'submit', true, array('id' => 'submit-configuracoes')); ?>
     </form>
     
     <hr>
@@ -302,7 +355,7 @@ $configuracoes = array(
         </tr>
         <tr>
             <th scope="row"><?php _e('Próximo Processamento:', 'gestao-coletiva'); ?></th>
-            <td><?php echo wp_next_scheduled('gc_processar_vencimentos') ? date('d/m/Y H:i:s', wp_next_scheduled('gc_processar_vencimentos')) : __('Não agendado', 'gestao-coletiva'); ?></td>
+            <td><?php echo wp_next_scheduled('gc_processar_vencimentos') ? wp_date('d/m/Y H:i', wp_next_scheduled('gc_processar_vencimentos')) : __('Não agendado', 'gestao-coletiva'); ?></td>
         </tr>
         <tr>
             <th scope="row"><?php _e('Status do Cron:', 'gestao-coletiva'); ?></th>
@@ -329,10 +382,24 @@ $configuracoes = array(
     
     <h3 style="color: #d63638;"><?php _e('⚠️ Zona de Perigo - Limpeza de Dados', 'gestao-coletiva'); ?></h3>
     <div class="notice notice-warning">
-        <p><strong><?php _e('ATENÇÃO:', 'gestao-coletiva'); ?></strong> <?php _e('As ações abaixo são IRREVERSÍVEIS. Faça backup antes de prosseguir.', 'gestao-coletiva'); ?></p>
+        <p><strong><?php _e('ATENÇÃO:', 'gestao-coletiva'); ?></strong> <?php _e('As ações abaixo são IRREVERSÍVEIS e afetam TODOS os projetos. Faça backup antes de prosseguir.', 'gestao-coletiva'); ?></p>
     </div>
     
     <table class="form-table">
+        <?php $repetidos = count(GC_Database::ids_repetidos()); ?>
+        <?php if ($repetidos): ?>
+        <tr>
+            <th scope="row"><?php _e('Lançamentos Repetidos', 'gestao-coletiva'); ?></th>
+            <td>
+                <button type="button" id="btn-limpar-repetidos" class="button button-secondary">
+                    <?php printf(esc_html__('Apagar %d lançamentos repetidos', 'gestao-coletiva'), $repetidos); ?>
+                </button>
+                <p class="description">
+                    <?php _e('Cópias da mesma ocorrência de lançamentos recorrentes, criadas por versões anteriores. Todas expiradas: o saldo não muda. Fica uma de cada, e as apagadas são guardadas antes em uma tabela do banco de dados.', 'gestao-coletiva'); ?>
+                </p>
+            </td>
+        </tr>
+        <?php endif; ?>
         <tr>
             <th scope="row"><?php _e('Limpar Lançamentos por Período', 'gestao-coletiva'); ?></th>
             <td>
@@ -351,7 +418,7 @@ $configuracoes = array(
                         <?php _e('Limpar Lançamentos do Período', 'gestao-coletiva'); ?>
                     </button>
                     <p class="description">
-                        <?php _e('Remove todos os lançamentos e contestações relacionadas dentro do período especificado.', 'gestao-coletiva'); ?>
+                        <?php _e('Remove lançamentos e contestações de TODOS os projetos no período especificado.', 'gestao-coletiva'); ?>
                     </p>
                 </fieldset>
             </td>
@@ -362,14 +429,14 @@ $configuracoes = array(
                 <fieldset>
                     <label>
                         <input type="checkbox" id="confirmar-limpeza-total"> 
-                        <?php _e('Confirmo que quero apagar TODOS os dados (lançamentos, contestações, relatórios)', 'gestao-coletiva'); ?>
+                        <?php _e('Confirmo que quero apagar TODOS os dados (lançamentos, contestações, relatórios e configurações)', 'gestao-coletiva'); ?>
                     </label>
                     <br><br>
                     <button type="button" id="btn-limpar-tudo" class="button button-secondary" disabled>
                         <?php _e('🗑️ Apagar Todos os Dados', 'gestao-coletiva'); ?>
                     </button>
                     <p class="description" style="color: #d63638;">
-                        <?php _e('REMOVE COMPLETAMENTE todas as tabelas e dados do plugin. Esta ação NÃO PODE ser desfeita!', 'gestao-coletiva'); ?>
+                        <?php _e('Apaga lançamentos, histórico de edições, contestações, a lista de relatórios e todas as configurações, inclusive as de cada projeto. Os projetos e os membros são mantidos. Esta ação NÃO PODE ser desfeita!', 'gestao-coletiva'); ?>
                     </p>
                 </fieldset>
             </td>
@@ -434,6 +501,10 @@ jQuery(document).ready(function($) {
         }
     });
     
+    $('input[name="limite_anonimo_modo"]').on('change', function() {
+        $('#limite_anonimo_coletivo').prop('disabled', this.value === 'unico');
+    });
+    
     // Salvar configurações
     $('#gc-form-configuracoes').on('submit', function(e) {
         e.preventDefault();
@@ -462,31 +533,5 @@ jQuery(document).ready(function($) {
         });
     });
     
-    // Processar vencimentos manualmente
-    $('#btn-processar-vencimentos').on('click', function() {
-        var button = $(this);
-        button.prop('disabled', true).text('<?php _e("Processando...", "gestao-coletiva"); ?>');
-        
-        $.ajax({
-            url: ajaxurl,
-            type: 'POST',
-            data: {
-                action: 'gc_processar_vencimentos_manual',
-                nonce: '<?php echo wp_create_nonce("gc_nonce"); ?>'
-            },
-            success: function(response) {
-                if (response.success) {
-                    alert(response.data);
-                } else {
-                    alert('<?php _e("Erro:", "gestao-coletiva"); ?> ' + response.data);
-                }
-                button.prop('disabled', false).text('<?php _e("Processar Vencimentos Agora", "gestao-coletiva"); ?>');
-            },
-            error: function() {
-                alert('<?php _e("Erro ao processar solicitação", "gestao-coletiva"); ?>');
-                button.prop('disabled', false).text('<?php _e("Processar Vencimentos Agora", "gestao-coletiva"); ?>');
-            }
-        });
-    });
 });
 </script>

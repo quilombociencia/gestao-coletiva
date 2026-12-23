@@ -9,7 +9,9 @@ O **Gestão Coletiva** é um plugin WordPress para gestão transparente e coleti
 **Autor**: Quilombo Ciência (https://github.com/quilombociencia)  
 **Repositório**: https://github.com/quilombociencia/gestao-coletiva  
 **Licença**: GPL/GNU 3.0  
-**Versão**: 1.2.0-beta
+**Versão**: 2.0.2
+
+> **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
 ## Desenvolvimento e Trilha de Criação
 
@@ -47,25 +49,40 @@ A trilha de criação ensina desde conceitos básicos de desenvolvimento WordPre
 - **Verificação manual** pela administração
 - **Certificados digitais** para doações efetivadas
 
-## 🎉 Novidades da v1.2.0-beta
+## 🎉 Novidades da v2.0.0-beta - Sistema Multi-Projetos
 
-### 🎭 Sistema de Doações Anônimas
-- **Configuração de limites**: Valor máximo para doações anônimas
+### 🏢 Gestão de Múltiplos Projetos
+- **Projetos independentes**: Cada projeto tem sua própria gestão financeira
+- **Configurações específicas**: PIX, prazos e regras por projeto
+- **Visibilidade configurável**: Projetos públicos, privados ou listados
+- **URLs amigáveis**: Sistema de navegação com URLs estruturadas
+- **Membros e permissões**: Controle de acesso por projeto
+
+### 📱 Novos Shortcodes Multi-Projetos
+- **`[gc_projetos_lista]`**: Lista todos os projetos públicos
+- **`[gc_projeto_painel id="X"]`**: Painel específico de um projeto
+- **`[gc_projeto_lancamentos projeto="slug"]`**: Lançamentos por projeto
+- **`[gc_projeto_livro_caixa projeto="slug"]`**: Livro-caixa por projeto
+
+### 🔗 Sistema de URLs Amigáveis
+- **`/projetos/`**: Lista todos os projetos
+- **`/projeto/nome-projeto/`**: Painel do projeto
+- **`/projeto/nome-projeto/lancamentos/`**: Lançamentos do projeto
+- **`/projeto/nome-projeto/livro-caixa/`**: Livro-caixa do projeto
+- **`/projeto/nome-projeto/doar/`**: Página dedicada para doações
+
+### 🎭 Sistema Avançado de Doações Anônimas
+- **Configuração de limites por projeto**: Valor máximo para doações anônimas
 - **Controle automático**: Verificação de limites por valor e mensal
 - **Interface inteligente**: Avisos automáticos sobre anonimato
 - **Transparência seletiva**: Despesas sempre identificadas, doações configuráveis
 
-### 🔧 Melhorias no Sistema de Contestações
-- **Filtros por lançamento**: Visualizar contestações específicas
-- **Limite de contestações**: Configurar máximo por lançamento
-- **Sistema de correções**: Permitir correções nas respostas
-- **Contadores visuais**: Indicação de contestações pendentes
-
-### 🎨 Interface Aprimorada
-- **Estados mais claros**: Textos amigáveis para todos os estados
-- **Navegação melhorada**: Links contextuais entre seções
-- **Controles refinados**: Permissões mais precisas para ações
-- **Experiência otimizada**: Feedback visual aprimorado
+### 💰 Página Dedicada de Doações
+- **Interface otimizada**: Página específica para cada projeto
+- **Valores sugeridos**: Botões rápidos para valores comuns
+- **Progresso visual**: Barra de progresso com meta do projeto
+- **Informações PIX**: Instruções automáticas por projeto
+- **Lista de apoiadores**: Mostra doações recentes do projeto
 
 ## 🎉 Novidades da v1.1.1
 
@@ -154,33 +171,68 @@ gestao-coletiva/
 
 ## Shortcodes Disponíveis
 
-### `[gc_painel]`
+### Shortcodes Tradicionais (Projeto Principal)
+
+#### `[gc_painel]`
 Exibe o painel principal com:
 - Banner para contribuição
 - Balanço financeiro atual
 - Ações rápidas (doar, registrar despesa, consultar)
 - Estatísticas de transparência
 
-### `[gc_lancamentos]` 
+#### `[gc_lancamentos]` 
 Interface para:
 - Criar novos lançamentos
 - Consultar lançamentos por número
 - Visualizar detalhes completos
 - Gerar certificados
 
-### `[gc_livro_caixa]`
+#### `[gc_livro_caixa]`
 Livro-caixa público com:
 - Seletor de período
 - Gráfico de evolução do saldo
 - Lista detalhada de movimentações
 - Resumo financeiro do período
 
-### `[gc_verificar_certificado]` 🆕
+#### `[gc_verificar_certificado]`
 Sistema de verificação de autenticidade:
 - Formulário para inserir número do certificado
 - Verificação automática via URL
 - Validação de autenticidade em tempo real
 - Exibição completa dos dados do certificado
+
+### 🆕 Shortcodes Multi-Projetos v2.0.0
+
+#### `[gc_projetos_lista]`
+Lista todos os projetos públicos:
+- **Atributos**: `tipo="cards|lista|grid"`, `mostrar="12"`, `status="ativo"`
+- Exibe cards com informações de progresso
+- Links para páginas específicas de cada projeto
+- Estatísticas gerais de todos os projetos
+
+#### `[gc_projeto_painel]`
+Painel específico de um projeto:
+- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`, `cabecalho="nao"` para esconder título, descrição e navegação
+- Informações financeiras do projeto
+- Progresso da meta (se configurada)
+- Lançamentos recentes
+- Botões de ação contextuais
+
+#### `[gc_projeto_lancamentos]`
+Interface de lançamentos por projeto:
+- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`, `cabecalho="nao"` para esconder título, descrição e navegação
+- Formulários específicos do projeto
+- Informações PIX do projeto
+- Lista de lançamentos filtrada
+- Navegação contextual
+
+#### `[gc_projeto_livro_caixa]`
+Livro-caixa específico do projeto:
+- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`, `cabecalho="nao"` para esconder título, descrição e navegação
+- Dados financeiros isolados
+- Gráficos específicos do projeto
+- Exportação por projeto
+- Histórico completo
 
 ## Estados dos Lançamentos
 
@@ -191,7 +243,7 @@ Sistema de verificação de autenticidade:
 5. **Em Contestação**: Questionado por usuário
 6. **Contestado**: Contestação procedente
 7. **Confirmado**: Contestação improcedente, aguardando análise
-8. **Aceito**: Análise aceita pelo contestante
+8. **Aceito**: Resposta aceita por quem contestou, ou prazo de análise encerrado. Inclui o lançamento corrigido, que volta ao saldo com os dados novos
 9. **Em Disputa**: Análise rejeitada, vai para comunidade
 10. **Retificado/Contestado pela Comunidade**: Decisão final
 

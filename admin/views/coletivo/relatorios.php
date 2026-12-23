@@ -7,9 +7,10 @@ $action = isset($_GET['action']) ? sanitize_text_field($_GET['action']) : 'lista
 $tipo = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : '';
 $periodo = isset($_GET['periodo']) ? sanitize_text_field($_GET['periodo']) : '';
 
-$relatorios_mensais = GC_Relatorio::listar('mensal');
-$relatorios_trimestrais = GC_Relatorio::listar('trimestral');
-$relatorios_anuais = GC_Relatorio::listar('anual');
+$fundo_id = GC_Permissao::fundo_do_pedido($_GET);
+$relatorios_mensais = GC_Relatorio::listar('mensal', null, $fundo_id);
+$relatorios_trimestrais = GC_Relatorio::listar('trimestral', null, $fundo_id);
+$relatorios_anuais = GC_Relatorio::listar('anual', null, $fundo_id);
 ?>
 
 <div class="wrap">
@@ -22,13 +23,15 @@ $relatorios_anuais = GC_Relatorio::listar('anual');
         <?php endif; ?>
         <h1>
             <?php _e('Relatórios', 'gestao-coletiva'); ?>
-            <?php if (current_user_can('manage_options')): ?>
+            <?php if (GC_Permissao::pode('administrar', $fundo_id)): ?>
             <a href="#" class="page-title-action" id="btn-upload-relatorio">
             <?php _e('Incluir Relatório', 'gestao-coletiva'); ?>
         </a>
         <?php endif; ?>
         </h1>
     </div>
+    
+    <?php GC_Permissao::seletor('gc-relatorios'); ?>
     
     <!-- Relatórios Dinâmicos -->
     <div class="gc-relatorios-dinamicos">
@@ -49,10 +52,10 @@ $relatorios_anuais = GC_Relatorio::listar('anual');
             
             <form id="gc-form-periodo" class="gc-form-inline">
                 <label for="data_inicio"><?php _e('Data Inicial:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_inicio" name="data_inicio" value="<?php echo date('Y-m-01'); ?>">
+                <input type="date" id="data_inicio" name="data_inicio" value="<?php echo current_time('Y-m-01'); ?>">
                 
                 <label for="data_fim"><?php _e('Data Final:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_fim" name="data_fim" value="<?php echo date('Y-m-t'); ?>">
+                <input type="date" id="data_fim" name="data_fim" value="<?php echo current_time('Y-m-t'); ?>">
                 
                 <button type="button" id="btn-gerar-relatorio" class="button">
                     <?php _e('Gerar Relatório', 'gestao-coletiva'); ?>
@@ -71,10 +74,10 @@ $relatorios_anuais = GC_Relatorio::listar('anual');
             
             <form id="gc-form-previsao" class="gc-form-inline">
                 <label for="data_inicio_prev"><?php _e('Data Inicial:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_inicio_prev" name="data_inicio" value="<?php echo date('Y-m-01'); ?>">
+                <input type="date" id="data_inicio_prev" name="data_inicio" value="<?php echo current_time('Y-m-01'); ?>">
                 
                 <label for="data_fim_prev"><?php _e('Data Final:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_fim_prev" name="data_fim" value="<?php echo date('Y-m-t', strtotime('+3 months')); ?>">
+                <input type="date" id="data_fim_prev" name="data_fim" value="<?php echo current_datetime()->modify('first day of +3 months')->format('Y-m-t'); ?>">
                 
                 <div class="gc-presets">
                     <label><?php _e('Períodos rápidos:', 'gestao-coletiva'); ?></label>
@@ -118,7 +121,7 @@ $relatorios_anuais = GC_Relatorio::listar('anual');
                        target="_blank" class="button button-small">
                         <?php _e('Download', 'gestao-coletiva'); ?>
                     </a>
-                    <?php if (current_user_can('manage_options')): ?>
+                    <?php if (GC_Permissao::pode('administrar', $fundo_id)): ?>
                     <button type="button" class="button button-small gc-excluir-relatorio" 
                             data-id="<?php echo $relatorio->id; ?>">
                         <?php _e('Excluir', 'gestao-coletiva'); ?>
@@ -151,7 +154,7 @@ $relatorios_anuais = GC_Relatorio::listar('anual');
                        target="_blank" class="button button-small">
                         <?php _e('Download', 'gestao-coletiva'); ?>
                     </a>
-                    <?php if (current_user_can('manage_options')): ?>
+                    <?php if (GC_Permissao::pode('administrar', $fundo_id)): ?>
                     <button type="button" class="button button-small gc-excluir-relatorio" 
                             data-id="<?php echo $relatorio->id; ?>">
                         <?php _e('Excluir', 'gestao-coletiva'); ?>
@@ -184,7 +187,7 @@ $relatorios_anuais = GC_Relatorio::listar('anual');
                        target="_blank" class="button button-small">
                         <?php _e('Download', 'gestao-coletiva'); ?>
                     </a>
-                    <?php if (current_user_can('manage_options')): ?>
+                    <?php if (GC_Permissao::pode('administrar', $fundo_id)): ?>
                     <button type="button" class="button button-small gc-excluir-relatorio" 
                             data-id="<?php echo $relatorio->id; ?>">
                         <?php _e('Excluir', 'gestao-coletiva'); ?>

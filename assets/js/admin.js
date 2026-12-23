@@ -26,6 +26,12 @@ function gc_estado_para_texto_js(estado) {
     return mapeamento[estado] || estado.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
 }
 
+function gc_escapar(texto) {
+    return String(texto === null || texto === undefined ? '' : texto).replace(/[&<>"']/g, function(c) {
+        return '&#' + c.charCodeAt(0) + ';';
+    });
+}
+
 jQuery(document).ready(function($) {
     
     // Atualizar estado de lançamentos
@@ -142,11 +148,23 @@ jQuery(document).ready(function($) {
     
     // Excluir relatório
     $(document).on('click', '.gc-excluir-relatorio', function() {
-        if (confirm('Tem certeza que deseja excluir este relatório?')) {
-            var relatorioId = $(this).data('id');
-            // Implementar exclusão de relatório
-            console.log('Excluir relatório:', relatorioId);
+        var button = $(this);
+        if (!confirm('Excluir este relatório? O arquivo também será apagado.')) {
+            return;
         }
+        
+        button.prop('disabled', true);
+        $.post(ajaxurl, {action: 'gc_excluir_relatorio', id: button.data('id'), nonce: gc_ajax.nonce}).done(function(response) {
+            if (response.success) {
+                location.reload();
+            } else {
+                alert('Erro: ' + response.data);
+                button.prop('disabled', false);
+            }
+        }).fail(function() {
+            alert('Erro ao processar solicitação');
+            button.prop('disabled', false);
+        });
     });
     
     // Gerar relatório de período
@@ -208,6 +226,7 @@ jQuery(document).ready(function($) {
         
         html += '<div id="correcoes-container" style="display:none; border: 1px solid #ddd; padding: 15px; margin: 10px 0; background: #f9f9f9;">';
         html += '<h4>Correções (opcional)</h4>';
+        html += '<p><small>Com correção, o lançamento volta ao saldo com os dados novos quando quem contestou aceitar ou o prazo de análise acabar. Sem correção, fica fora do saldo.</small></p>';
         html += '<p><label><input type="checkbox" name="corrigir_valor" id="corrigir-valor"> Corrigir valor</label>';
         html += '<br><input type="number" name="novo_valor" step="0.01" min="0" style="width: 150px; margin-left: 20px;" disabled></p>';
         html += '<p><label><input type="checkbox" name="corrigir_descricao" id="corrigir-descricao"> Corrigir descrição breve</label>';
@@ -347,7 +366,7 @@ jQuery(document).ready(function($) {
         html += '<p><label>Comprovante (opcional):</label>';
         html += '<input type="file" name="comprovante" accept=".pdf,.jpg,.jpeg,.png"></p>';
         html += '<p><button type="submit" class="button button-primary">Criar Contestação</button>';
-        html += ' <button type="button" class="button" onclick="gc_fechar_modal()">Cancelar</button></p>';
+        html += ' <button type="button" class="button gc-fechar-modal">Cancelar</button></p>';
         html += '</form>';
         html += '</div>';
         
@@ -457,7 +476,7 @@ jQuery(document).ready(function($) {
         html += '<p><label>Comprovante (opcional):</label>';
         html += '<input type="file" name="comprovante" accept=".pdf,.jpg,.jpeg,.png"></p>';
         html += '<p><button type="submit" class="button button-primary">Enviar Contestação</button>';
-        html += ' <button type="button" class="button" onclick="gc_fechar_modal()">Cancelar</button></p>';
+        html += ' <button type="button" class="button gc-fechar-modal">Cancelar</button></p>';
         html += '</form>';
         html += '</div>';
         
@@ -523,6 +542,7 @@ jQuery(document).ready(function($) {
             
             var formData = new FormData(this);
             formData.append('action', 'gc_upload_relatorio');
+            formData.append('projeto_id', gcFundoAtual());
             formData.append('nonce', gc_ajax.nonce);
             
             $.ajax({
@@ -543,6 +563,82 @@ jQuery(document).ready(function($) {
                 error: function() {
                     alert('Erro ao fazer upload do relatório');
                     gc_fechar_modal();
+                }
+            });
+        });
+    }
+    
+    // Link direto para uma contestação, como o do painel
+    var parametros = new URLSearchParams(window.location.search);
+    if (parametros.get('page') === 'gc-contestacoes' && parametros.get('action') === 'ver' && parametros.get('id')) {
+        gc_carregar_detalhes_contestacao(parseInt(parametros.get('id'), 10));
+    }
+    
+    // Membros do projeto
+    $(document).on('click', '.gc-membros-projeto', function(e) {
+        e.preventDefault();
+        gc_abrir_modal_membros($(this).data('projeto-id'));
+    });
+    
+    function gc_membros_ajax(projetoId, dados, pronto) {
+        $.post(ajaxurl, $.extend({action: 'gc_gerenciar_membros', projeto_id: projetoId, nonce: gc_ajax.nonce}, dados)).done(function(response) {
+            if (response.success) {
+                pronto(response.data);
+            } else {
+                alert('Erro: ' + response.data);
+            }
+        }).fail(function() {
+            alert('Erro ao processar solicitação');
+        });
+    }
+    
+    function gc_abrir_modal_membros(projetoId) {
+        gc_membros_ajax(projetoId, {acao: 'listar'}, function(dados) {
+            var html = '<div class="gc-modal-membros"><h3>Membros do Projeto</h3>';
+            
+            if (dados.pelo_lab) {
+                html += '<p>As pessoas e os papéis deste projeto são definidos no Quilombo Laboratório, no quadro do projeto. A lista abaixo é só do fundo e não vale enquanto o Laboratório estiver ativo.</p>';
+            }
+            
+            if (dados.membros.length) {
+                html += '<table class="wp-list-table widefat striped"><thead><tr><th>Nome</th><th>Papel</th><th></th></tr></thead><tbody>';
+                dados.membros.forEach(function(membro) {
+                    html += '<tr><td>' + gc_escapar(membro.display_name) + '</td>';
+                    html += '<td>' + gc_escapar(dados.papeis[membro.role] || membro.role) + '</td><td>';
+                    if (!dados.pelo_lab) {
+                        html += '<button type="button" class="button button-small gc-remover-membro" data-id="' + parseInt(membro.usuario_id, 10) + '">Remover</button>';
+                    }
+                    html += '</td></tr>';
+                });
+                html += '</tbody></table>';
+            } else {
+                html += '<p>Nenhum membro.</p>';
+            }
+            
+            if (!dados.pelo_lab) {
+                html += '<form id="form-novo-membro"><h4>Adicionar ou mudar o papel</h4>';
+                html += '<p><label>E-mail ou nome de usuário:<br><input type="text" name="usuario" required class="regular-text"></label></p>';
+                html += '<p><label>Papel:<br><select name="role">';
+                $.each(dados.papeis, function(papel, nome) {
+                    html += '<option value="' + gc_escapar(papel) + '">' + gc_escapar(nome) + '</option>';
+                });
+                html += '</select></label></p><p><button type="submit" class="button button-primary">Salvar</button></p></form>';
+            }
+            
+            gc_abrir_modal(html + '<p><button type="button" class="button gc-fechar-modal">Fechar</button></p></div>');
+            
+            $('#form-novo-membro').on('submit', function(e) {
+                e.preventDefault();
+                gc_membros_ajax(projetoId, {acao: 'adicionar', usuario: this.usuario.value, role: this.role.value}, function() {
+                    gc_abrir_modal_membros(projetoId);
+                });
+            });
+            
+            $('.gc-remover-membro').on('click', function() {
+                if (confirm('Remover esta pessoa do projeto?')) {
+                    gc_membros_ajax(projetoId, {acao: 'remover', usuario_id: $(this).data('id')}, function() {
+                        gc_abrir_modal_membros(projetoId);
+                    });
                 }
             });
         });
@@ -595,10 +691,6 @@ jQuery(document).ready(function($) {
         var tab = $(this).data('tab');
         var container = $(this).closest('.gc-lancamentos-previsao');
         
-        console.log('GC Debug: Tab clicada:', tab);
-        console.log('GC Debug: Container encontrado:', container.length);
-        console.log('GC Debug: Botões no container:', container.find('.gc-tab-btn').length);
-        console.log('GC Debug: Conteúdos no container:', container.find('.gc-tab-content').length);
         
         // Atualizar botões dentro do container
         container.find('.gc-tab-btn').removeClass('active');
@@ -609,8 +701,6 @@ jQuery(document).ready(function($) {
         var targetTab = container.find('#tab-' + tab);
         targetTab.addClass('active');
         
-        console.log('GC Debug: Target tab encontrada:', targetTab.length);
-        console.log('GC Debug: Target tab visível:', targetTab.is(':visible'));
     });
     
     function gc_gerar_relatorio_previsao(dataInicio, dataFim) {
@@ -621,6 +711,7 @@ jQuery(document).ready(function($) {
             type: 'POST',
             data: {
                 action: 'gc_gerar_relatorio_previsao',
+                projeto_id: gcFundoAtual(),
                 data_inicio: dataInicio,
                 data_fim: dataFim,
                 nonce: gc_ajax.nonce
@@ -646,6 +737,7 @@ jQuery(document).ready(function($) {
             type: 'POST',
             data: {
                 action: 'gc_gerar_relatorio_periodo',
+                projeto_id: gcFundoAtual(),
                 data_inicio: dataInicio,
                 data_fim: dataFim,
                 nonce: gc_ajax.nonce
@@ -670,17 +762,17 @@ jQuery(document).ready(function($) {
             html += '<img src="' + certificado.logo_url + '" alt="Logo da Organização" class="gc-certificado-logo">';
         }
         html += '<h1>🏆 Certificado de Doação</h1>';
-        html += '<h2>' + certificado.organizacao + '</h2>';
+        html += '<h2>' + gc_escapar(certificado.organizacao) + '</h2>';
         html += '</div>';
         
         html += '<div class="gc-certificado-content">';
         html += '<div class="gc-certificado-info">';
         html += '<div class="gc-info-principal">';
-        html += '<p class="gc-doador"><strong>Doador:</strong> ' + certificado.autor + '</p>';
+        html += '<p class="gc-doador"><strong>Doador:</strong> ' + gc_escapar(certificado.autor) + '</p>';
         html += '<p class="gc-valor"><strong>Valor:</strong> R$ ' + parseFloat(certificado.valor).toLocaleString('pt-BR', {minimumFractionDigits: 2}) + '</p>';
-        html += '<p class="gc-descricao"><strong>Descrição:</strong> ' + certificado.descricao_curta + '</p>';
+        html += '<p class="gc-descricao"><strong>Descrição:</strong> ' + gc_escapar(certificado.descricao_curta) + '</p>';
         if (certificado.descricao_detalhada) {
-            html += '<p class="gc-detalhes"><strong>Detalhes:</strong> ' + certificado.descricao_detalhada + '</p>';
+            html += '<p class="gc-detalhes"><strong>Detalhes:</strong> ' + gc_escapar(certificado.descricao_detalhada) + '</p>';
         }
         html += '</div>';
         
@@ -702,7 +794,7 @@ jQuery(document).ready(function($) {
         
         if (certificado.texto_agradecimento) {
             html += '<div class="gc-agradecimento">';
-            html += '<p>' + certificado.texto_agradecimento + '</p>';
+            html += '<p>' + gc_escapar(certificado.texto_agradecimento) + '</p>';
             html += '</div>';
         }
         
@@ -982,6 +1074,27 @@ jQuery(document).ready(function($) {
     });
     
     
+    // Apagar cópias de lançamentos recorrentes
+    $('#btn-limpar-repetidos').on('click', function() {
+        var button = $(this);
+        if (!confirm('Apagar os lançamentos repetidos? Uma cópia deles será guardada antes.')) {
+            return;
+        }
+        
+        button.prop('disabled', true);
+        $.post(ajaxurl, {action: 'gc_limpar_repetidos', nonce: gc_ajax.nonce}).done(function(response) {
+            alert(response.success ? response.data : 'Erro: ' + response.data);
+            if (response.success) {
+                location.reload();
+            } else {
+                button.prop('disabled', false);
+            }
+        }).fail(function() {
+            alert('Erro ao processar solicitação');
+            button.prop('disabled', false);
+        });
+    });
+    
     // Limpar dados por período
     $('#btn-limpar-periodo').on('click', function() {
         var button = $(this);
@@ -1034,6 +1147,13 @@ jQuery(document).ready(function($) {
         $('#btn-limpar-tudo').prop('disabled', !$(this).is(':checked'));
     });
     
+    // Botão Editar Coletivo
+    $(document).on('click', '.gc-editar-coletivo', function(e) {
+        e.preventDefault();
+        var projetoId = $(this).data('projeto-id');
+        gc_abrir_modal_editar_coletivo(projetoId);
+    });
+
     // Limpar todos os dados
     // Handler para cancelar recorrência
     $('.gc-cancelar-recorrencia').on('click', function() {
@@ -1238,8 +1358,8 @@ jQuery(document).ready(function($) {
         
         html += '<div style="border: 1px solid #ccc; padding: 10px; background: #f9f9f9; margin: 10px 0;">';
         html += '<strong>Resultado Final:</strong><br>';
-        html += '<small>• Se <strong>Contestação Procedente</strong>: lançamento será marcado como "Retificado pela Comunidade"</small><br>';
-        html += '<small>• Se <strong>Contestação Improcedente</strong>: lançamento será marcado como "Contestado pela Comunidade"</small>';
+        html += '<small>• Se <strong>Contestação Procedente</strong>: lançamento será marcado como "Contestado pela Comunidade" e sai do saldo</small><br>';
+        html += '<small>• Se <strong>Contestação Improcedente</strong>: lançamento será marcado como "Confirmado pela Comunidade" e continua no saldo</small>';
         html += '</div>';
         
         html += '<p>';
@@ -1321,12 +1441,6 @@ jQuery(document).ready(function($) {
     }
     
     function gc_exibir_detalhes_contestacao(dados) {
-        console.log('=== DEBUG CONTESTAÇÃO ===');
-        console.log('Dados completos:', dados);
-        console.log('Estado:', dados.contestacao.estado);
-        console.log('Resultado votação:', dados.contestacao.resultado_votacao);
-        console.log('Data resolução final:', dados.contestacao.data_resolucao_final);
-        console.log('==========================');
         
         var contestacao = dados.contestacao;
         var lancamento = dados.lancamento;
@@ -1339,16 +1453,16 @@ jQuery(document).ready(function($) {
         html += '<h4>📊 Lançamento Contestado</h4>';
         html += '<p><strong>Número:</strong> #' + lancamento.numero_unico + '</p>';
         html += '<p><strong>Tipo:</strong> ' + (lancamento.tipo === 'receita' ? 'Receita' : 'Despesa') + '</p>';
-        html += '<p><strong>Descrição:</strong> ' + lancamento.descricao_curta + '</p>';
+        html += '<p><strong>Descrição:</strong> ' + gc_escapar(lancamento.descricao_curta) + '</p>';
         html += '<p><strong>Valor:</strong> R$ ' + parseFloat(lancamento.valor).toFixed(2).replace('.', ',') + '</p>';
         html += '<p><strong>Estado Atual:</strong> <span class="gc-badge">' + gc_estado_para_texto_js(lancamento.estado) + '</span></p>';
-        html += '<p><strong>Autor do Lançamento:</strong> ' + lancamento.autor_nome + '</p>';
+        html += '<p><strong>Autor do Lançamento:</strong> ' + gc_escapar(lancamento.autor_nome) + '</p>';
         html += '</div>';
         
         // Informações da contestação
         html += '<div class="gc-section">';
         html += '<h4>⚖️ Detalhes da Contestação</h4>';
-        html += '<p><strong>Tipo:</strong> ' + (contestacao.tipo === 'doacao_nao_contabilizada' ? 'Doação não contabilizada' : 'Despesa não verificada') + '</p>';
+        html += '<p><strong>Tipo:</strong> ' + gc_escapar(contestacao.tipo_nome) + '</p>';
         
         var estado_display = contestacao.estado ? gc_estado_para_texto_js(contestacao.estado) : 'NÃO DEFINIDO';
         var estado_cor = contestacao.estado ? 'gc-contestacao-' + contestacao.estado : 'gc-contestacao-indefinido';
@@ -1359,7 +1473,7 @@ jQuery(document).ready(function($) {
         if (!contestacao.estado && lancamento.estado === 'retificado_comunidade') {
             html += '<div style="background: #fff3cd; border: 1px solid #ffc107; padding: 10px; margin: 10px 0; border-radius: 4px;">';
             html += '<strong>⚠️ Inconsistência Detectada:</strong> O lançamento indica resolução comunitária, mas o estado da contestação não foi registrado adequadamente. ';
-            html += 'Isso pode ter ocorrido devido a uma atualização do sistema. O lançamento foi marcado como "RETIFICADO PELA COMUNIDADE".';
+            html += 'Isso pode ter ocorrido devido a uma atualização do sistema. O lançamento foi marcado como "Confirmado pela Comunidade".';
             html += '</div>';
         }
         
@@ -1371,7 +1485,7 @@ jQuery(document).ready(function($) {
             html += '<div style="background: #e8f5e8; border: 1px solid #4caf50; padding: 10px; margin: 10px 0; border-radius: 4px;">';
             html += '<strong>🏁 Resultado Final:</strong> ' + resultado_final;
             if (contestacao.observacoes_finais) {
-                html += '<br><strong>Observações:</strong> ' + contestacao.observacoes_finais;
+                html += '<br><strong>Observações:</strong> ' + gc_escapar(contestacao.observacoes_finais);
             }
             html += '</div>';
         } else if (contestacao.estado === 'votacao_aberta') {
@@ -1383,13 +1497,15 @@ jQuery(document).ready(function($) {
             html += '</div>';
         }
         
-        html += '<p><strong>Autor da Contestação:</strong> ' + contestacao.autor_nome + '</p>';
+        html += '<p><strong>Autor da Contestação:</strong> ' + gc_escapar(contestacao.autor_nome) + '</p>';
         html += '<p><strong>Data da Contestação:</strong> ' + new Date(contestacao.data_criacao).toLocaleDateString('pt-BR') + ' ' + new Date(contestacao.data_criacao).toLocaleTimeString('pt-BR') + '</p>';
         html += '<p><strong>Descrição:</strong></p>';
-        html += '<div style="background: #f5f5f5; padding: 10px; border-left: 4px solid #0073aa; margin: 10px 0;">' + contestacao.descricao + '</div>';
+        html += '<div style="background: #f5f5f5; padding: 10px; border-left: 4px solid #0073aa; margin: 10px 0;">' + gc_escapar(contestacao.descricao).replace(/\n/g, '<br>') + '</div>';
         
         if (contestacao.comprovante) {
-            html += '<p><strong>Comprovante:</strong> ' + contestacao.comprovante + '</p>';
+            html += '<p><strong>Comprovante:</strong> ' + (/^https?:/.test(contestacao.comprovante)
+                ? '<a href="' + gc_escapar(contestacao.comprovante) + '" target="_blank" rel="noopener">Abrir arquivo</a>'
+                : 'arquivo enviado') + '</p>';
         }
         html += '</div>';
         
@@ -1403,7 +1519,7 @@ jQuery(document).ready(function($) {
         if (contestacao.data_resposta) {
             html += '<li>📝 <strong>Resposta administrativa</strong> - ' + new Date(contestacao.data_resposta).toLocaleDateString('pt-BR');
             if (contestacao.resposta) {
-                html += '<br><em>' + contestacao.resposta + '</em>';
+                html += '<br><em>' + gc_escapar(contestacao.resposta).replace(/\n/g, '<br>') + '</em>';
             }
             html += '</li>';
         }
@@ -1424,7 +1540,7 @@ jQuery(document).ready(function($) {
             }
         }
         
-        if (contestacao.data_resolucao_final || contestacao.estado === 'disputa_resolvida') {
+        if (contestacao.data_resolucao_final || contestacao.estado === 'disputa_finalizada') {
             var data_resolucao = contestacao.data_resolucao_final ? 
                 new Date(contestacao.data_resolucao_final).toLocaleDateString('pt-BR') : 
                 'Data não registrada';
@@ -1440,7 +1556,7 @@ jQuery(document).ready(function($) {
             }
             
             if (contestacao.observacoes_finais) {
-                html += '<br><strong>📝 Observações:</strong> <em>' + contestacao.observacoes_finais + '</em>';
+                html += '<br><strong>📝 Observações:</strong> <em>' + gc_escapar(contestacao.observacoes_finais) + '</em>';
             }
             html += '</li>';
         }
@@ -1465,7 +1581,6 @@ jQuery(document).ready(function($) {
         }
         
         if (dados.pode_finalizar && contestacao.estado === 'em_disputa') {
-            console.log('Adicionando botão Finalizar Disputa - Estado:', contestacao.estado, 'Pode finalizar:', dados.pode_finalizar);
             html += '<p><button type="button" class="button button-primary gc-finalizar-disputa-modal" data-id="' + contestacao.id + '">📝 Registrar Links (Blog + Votação)</button></p>';
             html += '<p class="description">Registre os links da postagem no blog e do formulário de votação para finalizar a disputa.</p>';
             temAcoes = true;
@@ -1505,9 +1620,9 @@ jQuery(document).ready(function($) {
             html += '<div style="background: #ffeaa7; border: 1px solid #fdcb6e; padding: 15px; border-radius: 4px;">';
             html += '<h4 style="margin-top: 0;">⏰ Disputa Expirada</h4>';
             html += '<p>Esta disputa não foi resolvida dentro do prazo estabelecido e foi automaticamente encerrada. ';
-            html += 'O lançamento foi marcado como "RETIFICADO PELA COMUNIDADE" conforme as regras do sistema.</p>';
+            html += 'O lançamento foi marcado como "Confirmado pela Comunidade" conforme as regras do sistema.</p>';
             if (contestacao.observacoes_finais) {
-                html += '<p><strong>Observações:</strong> ' + contestacao.observacoes_finais + '</p>';
+                html += '<p><strong>Observações:</strong> ' + gc_escapar(contestacao.observacoes_finais) + '</p>';
             }
             if (contestacao.link_postagem_blog) {
                 html += '<p><a href="' + contestacao.link_postagem_blog + '" target="_blank" class="button button-small">📝 Ver Post no Blog</a> ';
@@ -1529,25 +1644,21 @@ jQuery(document).ready(function($) {
         
         // Conectar botões de ação dentro do modal
         $('.gc-responder-contestacao-modal').on('click', function() {
-            console.log('Clicou em Responder Contestação');
             gc_fechar_modal();
             gc_abrir_modal_resposta_contestacao($(this).data('id'));
         });
         
         $('.gc-analisar-contestacao-modal').on('click', function() {
-            console.log('Clicou em Analisar Contestação');
             gc_fechar_modal();
             gc_abrir_modal_analise_contestacao($(this).data('id'));
         });
         
         $('.gc-finalizar-disputa-modal').on('click', function() {
-            console.log('Clicou em Finalizar Disputa no modal');
             gc_fechar_modal();
             gc_abrir_modal_finalizar_disputa($(this).data('id'));
         });
         
         $('.gc-registrar-resultado-modal').on('click', function() {
-            console.log('Clicou em Registrar Resultado no modal');
             gc_fechar_modal();
             gc_abrir_modal_registrar_resultado($(this).data('id'));
         });
@@ -1583,7 +1694,7 @@ jQuery(document).ready(function($) {
                             html += '<tr>';
                             html += '<td>' + contestacao.tipo + '</td>';
                             html += '<td><span class="gc-badge gc-contestacao-' + contestacao.estado + '">' + contestacao.estado.replace('_', ' ') + '</span></td>';
-                            html += '<td>' + contestacao.autor_nome + '</td>';
+                            html += '<td>' + gc_escapar(contestacao.autor_nome) + '</td>';
                             html += '<td>' + new Date(contestacao.data_criacao).toLocaleDateString('pt-BR') + '</td>';
                             html += '<td><button type="button" class="button button-small gc-ver-contestacao" data-id="' + contestacao.id + '">Ver</button></td>';
                             html += '</tr>';
@@ -1606,6 +1717,11 @@ jQuery(document).ready(function($) {
                 alert('Erro ao carregar contestações');
             }
         });
+    }
+    
+    // Fundo escolhido na tela; vazio, o servidor usa o do coletivo
+    function gcFundoAtual() {
+        return parseInt($('#gc-fundo').val() || new URLSearchParams(window.location.search).get('projeto_id'), 10) || '';
     }
     
     function gc_abrir_modal_lancamento_simples(tipo) {
@@ -1643,6 +1759,7 @@ jQuery(document).ready(function($) {
         html += '</table>';
         
         html += '<input type="hidden" name="tipo" value="' + tipo + '">';
+        html += '<input type="hidden" name="projeto_id" value="' + gcFundoAtual() + '">';
         html += '<p>';
         html += '<button type="submit" class="button button-primary">Criar ' + (tipo === 'receita' ? 'Doação' : 'Despesa') + '</button> ';
         html += '<button type="button" class="button gc-fechar-modal">Cancelar</button>';
@@ -1671,6 +1788,7 @@ jQuery(document).ready(function($) {
                     type: 'POST',
                     data: {
                         action: 'gc_verificar_limite_anonimo',
+                        projeto_id: gcFundoAtual(),
                         valor: valor,
                         nonce: gc_ajax.nonce
                     },
@@ -1725,6 +1843,127 @@ jQuery(document).ready(function($) {
                         location.reload();
                     } else {
                         alert('Erro: ' + response.data);
+                    }
+                },
+                error: function() {
+                    alert('Erro ao processar solicitação');
+                }
+            });
+        });
+    }
+    
+    // Função para abrir modal de editar coletivo
+    function gc_abrir_modal_editar_coletivo(projetoId) {
+        var html = '<div class="gc-modal-editar-coletivo">';
+        html += '<h3>Editar Coletivo</h3>';
+        html += '<form id="form-editar-coletivo">';
+        html += '<table class="form-table">';
+        
+        html += '<tr>';
+        html += '<th><label>Nome do Coletivo *</label></th>';
+        html += '<td><input type="text" name="nome" id="coletivo-nome" required class="regular-text"></td>';
+        html += '</tr>';
+        
+        html += '<tr>';
+        html += '<th><label>Slug</label></th>';
+        html += '<td><input type="text" name="slug" id="coletivo-slug" class="regular-text">';
+        html += '<p class="description">URL amigável (auto-gerada se vazia)</p></td>';
+        html += '</tr>';
+        
+        html += '<tr>';
+        html += '<th><label>Descrição</label></th>';
+        html += '<td><textarea name="descricao" id="coletivo-descricao" rows="4" class="large-text"></textarea></td>';
+        html += '</tr>';
+        
+        html += '<tr>';
+        html += '<th><label>Status</label></th>';
+        html += '<td><select name="status" id="coletivo-status">';
+        html += '<option value="ativo">Ativo</option>';
+        html += '<option value="pausado">Pausado</option>';
+        html += '<option value="arquivado">Arquivado</option>';
+        html += '</select></td>';
+        html += '</tr>';
+        
+        html += '<tr>';
+        html += '<th><label>Visibilidade</label></th>';
+        html += '<td><select name="visibilidade" id="coletivo-visibilidade">';
+        html += '<option value="publico">Público</option>';
+        html += '<option value="listado">Listado</option>';
+        html += '<option value="privado">Privado</option>';
+        html += '</select></td>';
+        html += '</tr>';
+        
+        html += '</table>';
+        html += '<input type="hidden" name="projeto_id" value="' + projetoId + '">';
+        html += '<p>';
+        html += '<button type="submit" class="button button-primary">Salvar Alterações</button> ';
+        html += '<button type="button" class="button gc-fechar-modal">Cancelar</button>';
+        html += '</p>';
+        html += '</form>';
+        html += '</div>';
+        
+        gc_abrir_modal(html);
+        
+        // Carregar dados atuais do coletivo
+        $.ajax({
+            url: ajaxurl,
+            type: 'POST',
+            data: {
+                action: 'gc_obter_projeto',
+                projeto_id: projetoId,
+                nonce: gc_ajax.nonce
+            },
+            success: function(response) {
+                if (response.success && response.data && response.data.projeto) {
+                    var projeto = response.data.projeto;
+                    $('#coletivo-nome').val(projeto.nome || '');
+                    $('#coletivo-slug').val(projeto.slug || '');
+                    $('#coletivo-descricao').val(projeto.descricao || '');
+                    $('#coletivo-status').val(projeto.status || 'ativo');
+                    $('#coletivo-visibilidade').val(projeto.visibilidade || 'publico');
+                } else {
+                    alert('Erro ao carregar dados do coletivo: ' + (response.data || 'Erro desconhecido'));
+                }
+            },
+            error: function() {
+                alert('Erro na comunicação com o servidor');
+            }
+        });
+        
+        // Auto-gerar slug
+        $('#coletivo-nome').on('input', function() {
+            var nome = $(this).val();
+            var slug = nome.toLowerCase()
+                          .replace(/[àáâãäåª]/g, 'a')
+                          .replace(/[èéêë]/g, 'e')
+                          .replace(/[ìíîï]/g, 'i')
+                          .replace(/[òóôõö]/g, 'o')
+                          .replace(/[ùúûü]/g, 'u')
+                          .replace(/[ç]/g, 'c')
+                          .replace(/[^a-z0-9]/g, '-')
+                          .replace(/-+/g, '-')
+                          .replace(/^-|-$/g, '');
+            $('#coletivo-slug').val(slug);
+        });
+        
+        // Handler para submissão do formulário
+        $('#form-editar-coletivo').on('submit', function(e) {
+            e.preventDefault();
+            
+            var formData = $(this).serialize();
+            formData += '&action=gc_editar_projeto&nonce=' + gc_ajax.nonce;
+            
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                data: formData,
+                success: function(response) {
+                    if (response.success) {
+                        alert('Coletivo atualizado com sucesso!');
+                        gc_fechar_modal();
+                        location.reload();
+                    } else {
+                        alert('Erro: ' + (response.data || 'Erro desconhecido'));
                     }
                 },
                 error: function() {

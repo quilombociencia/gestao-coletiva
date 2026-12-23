@@ -21,7 +21,7 @@ $numero_verificar = isset($_GET['verificar_certificado']) ? sanitize_text_field(
                     <input type="text" 
                            id="numero-certificado" 
                            name="numero_certificado" 
-                           placeholder="<?php _e('Digite o número (ex: GC2024000001)', 'gestao-coletiva'); ?>" 
+                           placeholder="<?php _e('Digite o número (ex: GC2026000001)', 'gestao-coletiva'); ?>" 
                            value="<?php echo esc_attr($numero_verificar); ?>"
                            required
                            style="width: 100%; padding: 12px; font-size: 16px; border: 2px solid #ddd; border-radius: 4px;">
@@ -76,7 +76,7 @@ jQuery(document).ready(function($) {
         numero = numero.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
         
         if (numero.length < 10) {
-            alert('Número do certificado inválido. Use o formato GC2024000001');
+            alert('Número do certificado inválido. Use o formato GC2026000001');
             return;
         }
         
@@ -130,7 +130,7 @@ jQuery(document).ready(function($) {
         
         if (sucesso) {
             var textoRecorrencia = '';
-            if (dados.recorrencia && dados.recorrencia !== 'pontual') {
+            if (dados.recorrencia && dados.recorrencia !== 'unica') {
                 var tipoRecorrencia = dados.recorrencia === 'mensal' ? 'Doação Mensal Recorrente' : 
                                     dados.recorrencia === 'anual' ? 'Doação Anual Recorrente' : 
                                     'Doação ' + dados.recorrencia.charAt(0).toUpperCase() + dados.recorrencia.slice(1);
@@ -156,7 +156,7 @@ jQuery(document).ready(function($) {
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
                             <div>
                                 <strong>👤 Doador:</strong><br>
-                                <span style="font-size: 16px;">${dados.autor}</span>
+                                <span style="font-size: 16px;">${gc_escapar(dados.autor)}</span>
                             </div>
                             <div>
                                 <strong>💰 Valor:</strong><br>
@@ -170,7 +170,7 @@ jQuery(document).ready(function($) {
                         
                         <div style="margin: 10px 0;">
                             <strong>📄 Descrição:</strong><br>
-                            <span>${dados.descricao_curta}</span>
+                            <span>${gc_escapar(dados.descricao_curta)}</span>
                         </div>
                         
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; font-size: 14px; color: #666; margin-top: 15px; padding-top: 15px; border-top: 1px solid #eee;">
@@ -185,7 +185,7 @@ jQuery(document).ready(function($) {
                 <div style="border: 2px solid #dc3545; border-radius: 8px; background: #fff8f8; padding: 25px; text-align: center;">
                     <div style="font-size: 48px; color: #dc3545; margin-bottom: 10px;">❌</div>
                     <h3 style="color: #dc3545; margin: 0 0 10px 0;">Certificado Inválido</h3>
-                    <p style="color: #666; margin: 0;">${dados}</p>
+                    <p style="color: #666; margin: 0;">${gc_escapar(dados)}</p>
                     <small style="color: #999; display: block; margin-top: 10px;">
                         Verifique se o número foi digitado corretamente ou entre em contato conosco.
                     </small>

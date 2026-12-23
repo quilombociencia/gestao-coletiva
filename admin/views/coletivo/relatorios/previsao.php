@@ -29,21 +29,21 @@ if (!defined('ABSPATH')) {
             <div class="gc-resumo-card">
                 <div class="gc-resumo-label">💰 Saldo Inicial</div>
                 <div class="gc-resumo-valor <?php echo ($relatorio['saldo_inicial'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                    R$ <?php echo number_format(abs($relatorio['saldo_inicial']), 2, ',', '.'); ?>
+                    <?php echo gc_valor_em_reais($relatorio['saldo_inicial']); ?>
                 </div>
             </div>
             
             <div class="gc-resumo-card">
                 <div class="gc-resumo-label">✅ Saldo Realizado</div>
                 <div class="gc-resumo-valor <?php echo ($relatorio['saldo_realizado'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                    R$ <?php echo number_format(abs($relatorio['saldo_realizado']), 2, ',', '.'); ?>
+                    <?php echo gc_valor_em_reais($relatorio['saldo_realizado']); ?>
                 </div>
             </div>
             
             <div class="gc-resumo-card gc-destaque">
                 <div class="gc-resumo-label">🔮 Saldo Previsto</div>
                 <div class="gc-resumo-valor gc-resumo-valor-grande <?php echo ($relatorio['saldo_previsto'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                    R$ <?php echo number_format(abs($relatorio['saldo_previsto']), 2, ',', '.'); ?>
+                    <?php echo gc_valor_em_reais($relatorio['saldo_previsto']); ?>
                 </div>
             </div>
         </div>
@@ -67,7 +67,7 @@ if (!defined('ABSPATH')) {
                     <div class="gc-mov-item gc-mov-total">
                         <span class="gc-mov-label">Saldo:</span>
                         <span class="gc-mov-valor <?php echo ($relatorio['movimentacao_realizada']['saldo'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                            R$ <?php echo number_format(abs($relatorio['movimentacao_realizada']['saldo']), 2, ',', '.'); ?>
+                            <?php echo gc_valor_em_reais($relatorio['movimentacao_realizada']['saldo']); ?>
                         </span>
                     </div>
                 </div>
@@ -91,7 +91,7 @@ if (!defined('ABSPATH')) {
                     <div class="gc-mov-item gc-mov-total">
                         <span class="gc-mov-label">Saldo:</span>
                         <span class="gc-mov-valor <?php echo ($relatorio['movimentacao_prevista']['saldo'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
-                            R$ <?php echo number_format(abs($relatorio['movimentacao_prevista']['saldo']), 2, ',', '.'); ?>
+                            <?php echo gc_valor_em_reais($relatorio['movimentacao_prevista']['saldo']); ?>
                         </span>
                     </div>
                 </div>
@@ -159,7 +159,7 @@ if (!defined('ABSPATH')) {
                                 <td><?php echo esc_html($lancamento->descricao_curta); ?></td>
                                 <td>
                                     <span class="gc-badge gc-estado-<?php echo $lancamento->estado; ?>">
-                                        <?php echo esc_html(ucfirst(str_replace('_', ' ', $lancamento->estado))); ?>
+                                        <?php echo esc_html(gc_estado_para_texto($lancamento->estado)); ?>
                                     </span>
                                 </td>
                                 <td class="gc-valor-entrada">
@@ -190,11 +190,6 @@ if (!defined('ABSPATH')) {
         
         <!-- Tab Previstos -->
         <div id="tab-previstos" class="gc-tab-content">
-            <?php 
-            // Debug: verificar se temos lançamentos previstos
-            $count_previstos = count($relatorio['lancamentos_previstos']);
-            error_log("Debug GC: Lançamentos previstos encontrados: " . $count_previstos);
-            ?>
             <?php if (!empty($relatorio['lancamentos_previstos'])): ?>
                 <div class="gc-tabela-container">
                     <table class="gc-tabela-lancamentos">
@@ -212,7 +207,13 @@ if (!defined('ABSPATH')) {
                             <?php foreach ($relatorio['lancamentos_previstos'] as $lancamento): ?>
                             <tr class="gc-lancamento-row gc-previsto">
                                 <td><?php echo date('d/m/Y', strtotime($lancamento->data_criacao)); ?></td>
-                                <td><strong>#<?php echo esc_html($lancamento->numero_unico); ?></strong></td>
+                                <td>
+                                    <?php if ($lancamento->id): ?>
+                                        <strong>#<?php echo esc_html($lancamento->numero_unico); ?></strong>
+                                    <?php else: ?>
+                                        <em>Recorrência futura</em>
+                                    <?php endif; ?>
+                                </td>
                                 <td><?php echo esc_html($lancamento->descricao_curta); ?></td>
                                 <td>
                                     <?php if ($lancamento->recorrencia !== 'unica'): ?>
@@ -242,9 +243,7 @@ if (!defined('ABSPATH')) {
                 </div>
             <?php else: ?>
                 <div class="gc-empty-state">
-                    <p><strong>🔍 Debug:</strong> Nenhum lançamento previsto encontrado para este período.</p>
-                    <p><small>Total de lançamentos previstos: <?php echo $count_previstos; ?></small></p>
-                    <p><small>Período: <?php echo $relatorio['periodo']['inicio'] . ' a ' . $relatorio['periodo']['fim']; ?></small></p>
+                    <p>Nenhum lançamento previsto no período.</p>
                 </div>
             <?php endif; ?>
         </div>
@@ -253,21 +252,14 @@ if (!defined('ABSPATH')) {
     <!-- Footer -->
     <div class="gc-relatorio-footer">
         <p><strong>Total:</strong> <?php echo $relatorio['total_lancamentos']; ?> lançamentos no período</p>
-        <p>Relatório gerado em <?php echo date('d/m/Y H:i:s'); ?></p>
+        <p>Relatório gerado em <?php echo current_time('d/m/Y H:i'); ?></p>
     </div>
 </div>
 
 <script type="text/javascript">
 jQuery(document).ready(function($) {
-    // Debug das tabs
-    console.log('GC Debug: Template de previsão carregado');
-    console.log('GC Debug: Botões de tab encontrados (todos):', $('.gc-tab-btn').length);
-    console.log('GC Debug: Botões de tab dos lançamentos:', $('.gc-lancamentos-previsao .gc-tab-btn').length);
-    console.log('GC Debug: Conteúdos de tab dos lançamentos:', $('.gc-lancamentos-previsao .gc-tab-content').length);
-    
     // Função para alternar tabs (fallback)
     window.gcShowTab = function(tabName) {
-        console.log('GC Debug: gcShowTab chamada para:', tabName);
         
         // Remover active de todos os botões e conteúdos
         $('.gc-lancamentos-previsao .gc-tab-btn').removeClass('active');
@@ -279,7 +271,6 @@ jQuery(document).ready(function($) {
         // Ativar o conteúdo correspondente
         $('.gc-lancamentos-previsao #tab-' + tabName).addClass('active');
         
-        console.log('GC Debug: Tab ' + tabName + ' ativada');
     };
     
     // Desenhar gráfico de evolução
@@ -304,7 +295,7 @@ jQuery(document).ready(function($) {
         // Calcular escalas
         var maxValue = Math.max(...data.map(d => Math.max(d.saldo_acumulado, d.saldo_com_previsao)));
         var minValue = Math.min(...data.map(d => Math.min(d.saldo_acumulado, d.saldo_com_previsao)));
-        var range = maxValue - minValue;
+        var range = (maxValue - minValue) || 1;
         
         // Margens
         var margin = 50;
@@ -313,7 +304,7 @@ jQuery(document).ready(function($) {
         
         // Função para converter valores para coordenadas
         function getX(index) {
-            return margin + (index * graphWidth / (data.length - 1));
+            return margin + (data.length === 1 ? graphWidth / 2 : index * graphWidth / (data.length - 1));
         }
         
         function getY(value) {
@@ -387,7 +378,7 @@ jQuery(document).ready(function($) {
         var step = Math.ceil(data.length / 8);
         for (var i = 0; i < data.length; i += step) {
             if (data[i]) {
-                ctx.fillText(data[i].data, getX(i), height - margin + 20);
+                ctx.fillText(data[i].data.split('-').reverse().slice(0, 2).join('/'), getX(i), height - margin + 20);
             }
         }
     }

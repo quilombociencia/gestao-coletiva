@@ -6,8 +6,65 @@ if (!defined('ABSPATH')) {
 
 class GC_Database {
     
+    /** Aumentar quando a estrutura das tabelas mudar */
+    const ESQUEMA = 4;
+    
+    /**
+     * Criar o que faltar nas tabelas de quem já tinha o plugin instalado
+     */
+    public static function atualizar_esquema() {
+        if ((int) get_option('gc_esquema', 0) >= self::ESQUEMA) {
+            return;
+        }
+        
+        global $wpdb;
+        self::create_tables();
+        self::insert_default_settings();
+        self::atualizar_estrutura_lancamentos();
+        
+        $colunas = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_projetos LIKE 'ql_project_id'");
+        $efetivacao = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_lancamentos LIKE 'efetivado_por'");
+        
+        // Restos da sincronização antiga: hoje o Laboratório atualiza os fundos direto
+        wp_clear_scheduled_hook('gc_laboratorio_sync');
+        foreach (array('gc_integration_enabled', 'gc_integration_initial_fund_status', 'gc_lab_initial_sync_done', 'gc_lab_last_sync', 'gc_collective_fund_id', 'gc_webhook_urls', 'gc_webhook_secret', 'gc_moodle_webhook_url') as $opcao) {
+            delete_option($opcao);
+        }
+        
+        // O que valia para o projeto único continua nas configurações gerais, que o coletivo usa:
+        // uma cópia presa ao fundo ignoraria as mudanças feitas na tela
+        $wpdb->query(
+            "DELETE copia FROM {$wpdb->prefix}gc_configuracoes copia
+             JOIN {$wpdb->prefix}gc_configuracoes geral ON geral.chave = copia.chave AND geral.projeto_id IS NULL
+             WHERE copia.projeto_id IS NOT NULL AND copia.descricao = 'Configuração migrada para projeto padrão'
+             AND copia.valor IN ('', geral.valor)"
+        );
+        
+        if ($colunas && $efetivacao && !self::chave_unica_antiga()) {
+            update_option('gc_esquema', self::ESQUEMA);
+        } else {
+            error_log('Gestão Coletiva: estrutura das tabelas incompleta: ' . $wpdb->last_error);
+        }
+    }
+    
+    /**
+     * A versão de um projeto só aceitava cada configuração uma única vez
+     */
+    private static function chave_unica_antiga() {
+        global $wpdb;
+        
+        $tabela = $wpdb->prefix . 'gc_configuracoes';
+        return $wpdb->get_var("SHOW TABLES LIKE '$tabela'")
+            && $wpdb->get_row("SHOW INDEX FROM $tabela WHERE Key_name = 'chave' AND Non_unique = 0");
+    }
+    
     public static function create_tables() {
         global $wpdb;
+        
+        // Antes do dbDelta, que não troca um índice que já existe
+        if (self::chave_unica_antiga()) {
+            $wpdb->query("ALTER TABLE {$wpdb->prefix}gc_configuracoes DROP INDEX chave");
+        }
         
         $charset_collate = $wpdb->get_charset_collate();
         
@@ -17,6 +74,7 @@ class GC_Database {
         $tables[] = "CREATE TABLE {$wpdb->prefix}gc_lancamentos (
             id int(11) NOT NULL AUTO_INCREMENT,
             numero_unico varchar(20) NOT NULL UNIQUE,
+            projeto_id int(11) DEFAULT 1 COMMENT 'ID do projeto (1 = projeto padrão)',
             tipo enum('receita', 'despesa') NOT NULL,
             descricao_curta varchar(255) NOT NULL,
             descricao_detalhada text,
@@ -30,11 +88,13 @@ class GC_Database {
             doacao_anonima boolean DEFAULT FALSE COMMENT 'Se a doação deve aparecer como anônima na view pública',
             data_criacao datetime NOT NULL,
             data_efetivacao datetime NULL,
+            efetivado_por int(11) NULL COMMENT 'Quem efetivou, nunca quem lançou',
             data_expiracao datetime NOT NULL,
             prazo_atual datetime NOT NULL,
             tipo_prazo enum('efetivacao', 'cancelamento', 'expiracao', 'resposta_contestacao', 'analise_resposta', 'publicacao_disputa', 'resolucao_disputa') NOT NULL,
             anexos text,
             PRIMARY KEY (id),
+            KEY projeto_id (projeto_id),
             KEY autor_id (autor_id),
             KEY estado (estado),
             KEY data_criacao (data_criacao)
@@ -44,6 +104,7 @@ class GC_Database {
         $tables[] = "CREATE TABLE {$wpdb->prefix}gc_contestacoes (
             id int(11) NOT NULL AUTO_INCREMENT,
             lancamento_id int(11) NOT NULL,
+            projeto_id int(11) DEFAULT 1 COMMENT 'ID do projeto (1 = projeto padrão)',
             autor_id int(11) NOT NULL,
             tipo enum('doacao_nao_contabilizada', 'valor_incorreto_receita', 'data_incorreta_receita', 'doacao_inexistente', 'doador_incorreto', 'despesa_nao_verificada', 'valor_incorreto_despesa', 'finalidade_questionavel', 'documentacao_insuficiente', 'despesa_desnecessaria') NOT NULL,
             descricao text NOT NULL,
@@ -61,6 +122,7 @@ class GC_Database {
             observacoes_finais text NULL,
             PRIMARY KEY (id),
             KEY lancamento_id (lancamento_id),
+            KEY projeto_id (projeto_id),
             KEY autor_id (autor_id),
             KEY estado (estado)
         ) $charset_collate;";
@@ -92,10 +154,12 @@ class GC_Database {
             arquivo varchar(255) NOT NULL,
             data_upload datetime NOT NULL,
             autor_id int(11) NOT NULL,
+            projeto_id int(11) DEFAULT 1 COMMENT 'ID do projeto (1 = projeto padrão)',
             PRIMARY KEY (id),
             KEY tipo (tipo),
             KEY periodo (periodo),
-            KEY data_upload (data_upload)
+            KEY data_upload (data_upload),
+            KEY projeto_id (projeto_id)
         ) $charset_collate;";
         
         // Tabela de configurações
@@ -104,8 +168,61 @@ class GC_Database {
             chave varchar(100) NOT NULL,
             valor text NOT NULL,
             descricao text,
+            projeto_id int(11) NULL COMMENT 'NULL para configurações globais, ID específico para projeto',
             PRIMARY KEY (id),
-            UNIQUE KEY chave (chave)
+            KEY chave (chave),
+            KEY projeto_id (projeto_id),
+            UNIQUE KEY chave_projeto (chave, projeto_id)
+        ) $charset_collate;";
+        
+        // Tabela de projetos (do coletivo ou criados por trilhas) - NOVA v2.0.0
+        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_projetos (
+            id int(11) NOT NULL AUTO_INCREMENT,
+            trilha_id int(11) NULL COMMENT 'ID da trilha origem (NULL = projeto manual)',
+            wordpress_page_id int(11) NULL COMMENT 'ID da página no WordPress',
+            ql_project_id bigint(20) NULL COMMENT 'Projeto do Quilombo Lab a que o fundo pertence',
+            slug varchar(100) NOT NULL UNIQUE,
+            nome varchar(255) NOT NULL,
+            descricao longtext,
+            tipo enum('coletivo', 'trilha') DEFAULT 'trilha' COMMENT 'Projeto do coletivo ou de trilha',
+            is_coletivo_principal boolean DEFAULT FALSE COMMENT 'Se é o projeto principal do coletivo',
+            objetivo_financeiro decimal(15,2) NULL,
+            data_inicio date NOT NULL,
+            data_fim date NULL,
+            status enum('rascunho', 'ativo', 'pausado', 'finalizado', 'arquivado') DEFAULT 'rascunho',
+            visibilidade enum('publico', 'privado', 'listado') DEFAULT 'publico',
+            criador_id int(11) NOT NULL,
+            logo varchar(255) NULL,
+            configuracoes_json text NULL COMMENT 'Configurações específicas em JSON',
+            data_criacao datetime NOT NULL,
+            data_atualizacao datetime NOT NULL,
+            PRIMARY KEY (id),
+            KEY trilha_id (trilha_id),
+            KEY wordpress_page_id (wordpress_page_id),
+            UNIQUE KEY ql_project_id (ql_project_id),
+            KEY tipo (tipo),
+            KEY status (status),
+            KEY visibilidade (visibilidade),
+            KEY criador_id (criador_id),
+            KEY data_criacao (data_criacao)
+        ) $charset_collate;";
+        
+        // Tabela de membros de projetos - NOVA v2.0.0
+        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_projeto_membros (
+            id int(11) NOT NULL AUTO_INCREMENT,
+            projeto_id int(11) NOT NULL,
+            usuario_id int(11) NOT NULL,
+            role enum('admin', 'gestor', 'colaborador', 'visualizador') NOT NULL,
+            data_entrada datetime NOT NULL,
+            data_saida datetime NULL,
+            ativo boolean DEFAULT TRUE,
+            convidado_por int(11) NULL,
+            PRIMARY KEY (id),
+            KEY projeto_id (projeto_id),
+            KEY usuario_id (usuario_id),
+            KEY role (role),
+            KEY ativo (ativo),
+            UNIQUE KEY projeto_usuario (projeto_id, usuario_id)
         ) $charset_collate;";
         
         if (!function_exists('dbDelta')) {
@@ -132,6 +249,9 @@ class GC_Database {
         
         // Garantir que as atualizações estruturais sejam aplicadas automaticamente
         self::atualizar_estrutura_contestacoes();
+        
+        // Executar migração para multi-projetos se necessário
+        self::migrar_para_multiprojetos();
     }
     
     public static function insert_default_settings() {
@@ -184,7 +304,7 @@ class GC_Database {
         
         foreach ($default_settings as $setting) {
             $existing = $wpdb->get_var($wpdb->prepare(
-                "SELECT id FROM $table_name WHERE chave = %s",
+                "SELECT id FROM $table_name WHERE chave = %s AND projeto_id IS NULL",
                 $setting['chave']
             ));
             
@@ -194,14 +314,35 @@ class GC_Database {
         }
     }
     
+    /**
+     * Data e hora do site somadas a um prazo, como "+24 hours". As datas do banco estão
+     * no fuso do site; strtotime() usa UTC e adiantaria ou atrasaria os prazos
+     */
+    public static function daqui_a($prazo) {
+        return current_datetime()->modify($prazo)->format('Y-m-d H:i:s');
+    }
+    
     public static function get_setting($key) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_configuracoes';
         
         return $wpdb->get_var($wpdb->prepare(
-            "SELECT valor FROM $table_name WHERE chave = %s",
+            "SELECT valor FROM $table_name WHERE chave = %s AND projeto_id IS NULL",
             $key
+        ));
+    }
+    
+    /**
+     * Valor próprio do projeto, sem recorrer ao geral
+     */
+    public static function get_project_setting($key, $projeto_id) {
+        global $wpdb;
+        
+        return $wpdb->get_var($wpdb->prepare(
+            "SELECT valor FROM {$wpdb->prefix}gc_configuracoes WHERE chave = %s AND projeto_id = %d",
+            $key,
+            $projeto_id
         ));
     }
     
@@ -212,16 +353,16 @@ class GC_Database {
         
         // Verificar se a chave já existe
         $exists = $wpdb->get_var($wpdb->prepare(
-            "SELECT id FROM $table_name WHERE chave = %s",
+            "SELECT id FROM $table_name WHERE chave = %s AND projeto_id IS NULL",
             $key
         ));
         
         if ($exists) {
-            // Atualizar registro existente
+            // Só o valor geral: os projetos guardam os seus na mesma tabela
             return $wpdb->update(
                 $table_name,
                 array('valor' => $value),
-                array('chave' => $key)
+                array('id' => $exists)
             );
         } else {
             // Inserir novo registro
@@ -277,6 +418,11 @@ class GC_Database {
                 ));
                 
                 $wpdb->query($wpdb->prepare(
+                    "DELETE FROM {$wpdb->prefix}gc_historico_edicoes WHERE lancamento_id IN ($placeholders)",
+                    ...$lancamentos_ids
+                ));
+                
+                $wpdb->query($wpdb->prepare(
                     "DELETE FROM $lancamentos_table WHERE id IN ($placeholders)",
                     ...$lancamentos_ids
                 ));
@@ -295,6 +441,63 @@ class GC_Database {
         }
     }
     
+    /**
+     * Cópias da mesma ocorrência de uma recorrência, criadas por versões anteriores.
+     * Só entram as expiradas, sem contestação nem edição; de cada ocorrência sempre fica uma.
+     */
+    public static function ids_repetidos() {
+        global $wpdb;
+        
+        $l = $wpdb->prefix . 'gc_lancamentos';
+        return array_map('intval', $wpdb->get_col(
+            "SELECT DISTINCT copia.id FROM $l copia
+             JOIN $l fica ON fica.lancamento_pai_id = copia.lancamento_pai_id AND fica.data_criacao = copia.data_criacao
+                 AND fica.projeto_id = copia.projeto_id AND fica.tipo = copia.tipo AND fica.valor = copia.valor
+                 AND fica.descricao_curta = copia.descricao_curta AND fica.autor_id = copia.autor_id
+                 AND (fica.id < copia.id OR fica.estado <> 'expirado') AND fica.id <> copia.id
+             WHERE copia.estado = 'expirado' AND copia.lancamento_pai_id IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM {$wpdb->prefix}gc_contestacoes c WHERE c.lancamento_id = copia.id)
+                 AND NOT EXISTS (SELECT 1 FROM {$wpdb->prefix}gc_historico_edicoes h WHERE h.lancamento_id = copia.id)
+             ORDER BY copia.id"
+        ));
+    }
+    
+    /**
+     * Apagar as cópias, guardando-as antes na tabela gc_lancamentos_repetidos. Devolve quantas saíram.
+     */
+    public static function limpar_repetidos() {
+        global $wpdb;
+        
+        if (!current_user_can('manage_options')) {
+            return new WP_Error('permission_denied', __('Permissão negada', 'gestao-coletiva'));
+        }
+        
+        $ids = self::ids_repetidos();
+        if (!$ids) {
+            return 0;
+        }
+        
+        $l = $wpdb->prefix . 'gc_lancamentos';
+        $guardados = $wpdb->prefix . 'gc_lancamentos_repetidos';
+        $lista = implode(',', $ids);
+        
+        // Fora da transação: criar tabela a encerraria
+        $wpdb->query("CREATE TABLE IF NOT EXISTS $guardados LIKE $l");
+        
+        $wpdb->query('START TRANSACTION');
+        $copiados = $wpdb->query("INSERT INTO $guardados SELECT * FROM $l WHERE id IN ($lista)");
+        $apagados = $copiados === count($ids) ? $wpdb->query("DELETE FROM $l WHERE id IN ($lista)") : false;
+        
+        if ($apagados !== count($ids)) {
+            $erro = $wpdb->last_error;
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('db_error', __('Nada foi apagado: não foi possível guardar as cópias antes.', 'gestao-coletiva') . ' ' . $erro);
+        }
+        
+        $wpdb->query('COMMIT');
+        return $apagados;
+    }
+    
     public static function limpar_todos_dados() {
         global $wpdb;
         
@@ -303,12 +506,14 @@ class GC_Database {
         }
         
         $tables = array(
+            $wpdb->prefix . 'gc_historico_edicoes',
             $wpdb->prefix . 'gc_contestacoes',
             $wpdb->prefix . 'gc_lancamentos',
             $wpdb->prefix . 'gc_relatorios',
             $wpdb->prefix . 'gc_configuracoes'
         );
         
+        $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}gc_lancamentos_repetidos");
         $wpdb->query('START TRANSACTION');
         
         try {
@@ -318,7 +523,10 @@ class GC_Database {
                 $count = $wpdb->get_var("SELECT COUNT(*) FROM $table");
                 $total_registros += intval($count);
                 
-                $wpdb->query("TRUNCATE TABLE $table");
+                // TRUNCATE encerraria a transação
+                if ($wpdb->query("DELETE FROM $table") === false) {
+                    throw new Exception($wpdb->last_error);
+                }
             }
             
             self::insert_default_settings();
@@ -341,6 +549,7 @@ class GC_Database {
         global $wpdb;
         
         $tables = array(
+            $wpdb->prefix . 'gc_lancamentos_repetidos',
             $wpdb->prefix . 'gc_contestacoes',
             $wpdb->prefix . 'gc_lancamentos', 
             $wpdb->prefix . 'gc_relatorios',
@@ -449,5 +658,325 @@ class GC_Database {
         }
         
         return $alteracoes_executadas;
+    }
+    
+    // ==================== FUNÇÕES MULTI-PROJETOS v2.0.0 ====================
+    
+    /**
+     * Migra a instalação atual para o sistema multi-projetos
+     * Cria projeto padrão e atualiza estruturas de tabelas
+     */
+    public static function migrar_para_multiprojetos() {
+        global $wpdb;
+        
+        // Verificar se já migrou
+        $migrado = get_option('gc_migrado_multiprojetos', false);
+        if ($migrado) {
+            return;
+        }
+        
+        try {
+            // 1. Criar projeto padrão se não existe
+            $projeto_padrao_id = self::criar_projeto_padrao();
+            
+            // 2. Adicionar campos projeto_id às tabelas existentes
+            self::adicionar_campos_projeto_id();
+            
+            // 3. Migrar lançamentos existentes para o projeto do coletivo
+            self::migrar_lancamentos_existentes($projeto_padrao_id);
+            
+            // Configuração do Moodle removida - agora gerenciada pelo Quilombo Laboratório
+            
+            // Marcar como migrado
+            add_option('gc_migrado_multiprojetos', true);
+            add_option('gc_projeto_padrao_id', $projeto_padrao_id);
+            
+            error_log('Gestão Coletiva: Migração para multi-projetos concluída com sucesso');
+            
+        } catch (Exception $e) {
+            error_log('Gestão Coletiva: Erro na migração multi-projetos: ' . $e->getMessage());
+        }
+    }
+    
+    /**
+     * Cria o projeto do coletivo baseado nas configurações atuais
+     */
+    public static function criar_projeto_padrao() {
+        global $wpdb;
+        
+        $projetos_table = $wpdb->prefix . 'gc_projetos';
+        
+        // Verificar se já existe projeto com ID 1
+        $existe = $wpdb->get_var("SELECT id FROM $projetos_table WHERE id = 1");
+        if ($existe) {
+            return 1;
+        }
+        
+        // Obter dados do site WordPress atual para o Coletivo
+        $site_name = get_bloginfo('name') ?: 'Quilombo Ciência';
+        $site_description = get_bloginfo('description') ?: 'Coletivo de gestão colaborativa de recursos e projetos educacionais';
+        $admin_user = get_users(['role' => 'administrator', 'number' => 1]);
+        $criador_id = !empty($admin_user) ? $admin_user[0]->ID : 1;
+        
+        $projeto_data = [
+            'id' => 1,
+            'trilha_id' => NULL, // Projeto do coletivo pode ter trilha depois
+            'slug' => 'coletivo',
+            'nome' => $site_name,
+            'tipo' => 'coletivo', // Marcar como projeto do coletivo
+            'is_coletivo_principal' => TRUE, // Projeto principal do coletivo
+            'descricao' => $site_description,
+            'objetivo_financeiro' => null,
+            'data_inicio' => current_time('mysql', false),
+            'status' => 'ativo',
+            'visibilidade' => 'publico',
+            'criador_id' => $criador_id,
+            'data_criacao' => current_time('mysql'),
+            'data_atualizacao' => current_time('mysql')
+        ];
+        
+        $result = $wpdb->insert($projetos_table, $projeto_data);
+        
+        if ($result === false) {
+            throw new Exception('Erro ao criar projeto padrão: ' . $wpdb->last_error);
+        }
+        
+        // Adicionar criador como admin do projeto
+        $membros_table = $wpdb->prefix . 'gc_projeto_membros';
+        $wpdb->insert($membros_table, [
+            'projeto_id' => 1,
+            'usuario_id' => $criador_id,
+            'role' => 'admin',
+            'data_entrada' => current_time('mysql'),
+            'ativo' => true
+        ]);
+        
+        return 1;
+    }
+    
+    /**
+     * Adiciona campos projeto_id às tabelas existentes que não possuem
+     */
+    public static function adicionar_campos_projeto_id() {
+        global $wpdb;
+        
+        $alteracoes = [];
+        
+        // Tabela de lançamentos
+        $lancamentos_table = $wpdb->prefix . 'gc_lancamentos';
+        $columns = $wpdb->get_results("DESCRIBE $lancamentos_table");
+        $column_names = array_column($columns, 'Field');
+        
+        if (!in_array('projeto_id', $column_names)) {
+            $wpdb->query("ALTER TABLE $lancamentos_table ADD COLUMN projeto_id int(11) DEFAULT 1 COMMENT 'ID do projeto (1 = projeto padrão)' AFTER numero_unico");
+            $wpdb->query("ALTER TABLE $lancamentos_table ADD KEY projeto_id (projeto_id)");
+            $alteracoes[] = 'lancamentos.projeto_id';
+        }
+        
+        // Tabela de contestações
+        $contestacoes_table = $wpdb->prefix . 'gc_contestacoes';
+        $columns = $wpdb->get_results("DESCRIBE $contestacoes_table");
+        $column_names = array_column($columns, 'Field');
+        
+        if (!in_array('projeto_id', $column_names)) {
+            $wpdb->query("ALTER TABLE $contestacoes_table ADD COLUMN projeto_id int(11) DEFAULT 1 COMMENT 'ID do projeto (1 = projeto padrão)' AFTER lancamento_id");
+            $wpdb->query("ALTER TABLE $contestacoes_table ADD KEY projeto_id (projeto_id)");
+            $alteracoes[] = 'contestacoes.projeto_id';
+        }
+        
+        // Tabela de relatórios
+        $relatorios_table = $wpdb->prefix . 'gc_relatorios';
+        $columns = $wpdb->get_results("DESCRIBE $relatorios_table");
+        $column_names = array_column($columns, 'Field');
+        
+        if (!in_array('projeto_id', $column_names)) {
+            $wpdb->query("ALTER TABLE $relatorios_table ADD COLUMN projeto_id int(11) DEFAULT 1 COMMENT 'ID do projeto (1 = projeto padrão)' AFTER autor_id");
+            $wpdb->query("ALTER TABLE $relatorios_table ADD KEY projeto_id (projeto_id)");
+            $alteracoes[] = 'relatorios.projeto_id';
+        }
+        
+        // Tabela de configurações - modificar unique constraint
+        $config_table = $wpdb->prefix . 'gc_configuracoes';
+        $columns = $wpdb->get_results("DESCRIBE $config_table");
+        $column_names = array_column($columns, 'Field');
+        
+        if (!in_array('projeto_id', $column_names)) {
+            // Primeiro, remover constraint único antigo
+            $wpdb->query("ALTER TABLE $config_table DROP INDEX chave");
+            
+            // Adicionar campo projeto_id
+            $wpdb->query("ALTER TABLE $config_table ADD COLUMN projeto_id int(11) NULL COMMENT 'NULL para configurações globais, ID específico para projeto' AFTER descricao");
+            
+            // Adicionar novos índices
+            $wpdb->query("ALTER TABLE $config_table ADD KEY chave (chave)");
+            $wpdb->query("ALTER TABLE $config_table ADD KEY projeto_id (projeto_id)");
+            $wpdb->query("ALTER TABLE $config_table ADD UNIQUE KEY chave_projeto (chave, projeto_id)");
+            
+            $alteracoes[] = 'configuracoes.projeto_id';
+        }
+        
+        if (!empty($alteracoes)) {
+            error_log('Gestão Coletiva: Campos projeto_id adicionados: ' . implode(', ', $alteracoes));
+        }
+        
+        return $alteracoes;
+    }
+    
+    /**
+     * Migrar lançamentos existentes para o projeto do coletivo
+     */
+    public static function migrar_lancamentos_existentes($projeto_id) {
+        global $wpdb;
+        
+        $lancamentos_table = $wpdb->prefix . 'gc_lancamentos';
+        
+        // Verificar se já existem lançamentos com projeto_id definido
+        $lancamentos_sem_projeto = $wpdb->get_var(
+            "SELECT COUNT(*) FROM $lancamentos_table WHERE projeto_id IS NULL OR projeto_id = 0"
+        );
+        
+        if ($lancamentos_sem_projeto > 0) {
+            // Atribuir todos os lançamentos existentes ao projeto do coletivo
+            $result = $wpdb->update(
+                $lancamentos_table,
+                ['projeto_id' => $projeto_id],
+                ['projeto_id' => null]
+            );
+            
+            // Também pegar os que têm projeto_id = 0
+            $wpdb->update(
+                $lancamentos_table,
+                ['projeto_id' => $projeto_id],
+                ['projeto_id' => 0]
+            );
+            
+            error_log("Gestão Coletiva: $lancamentos_sem_projeto lançamentos migrados para o projeto do coletivo (ID: $projeto_id)");
+        }
+        
+        // Migrar contestações também
+        $contestacoes_table = $wpdb->prefix . 'gc_contestacoes';
+        if ($wpdb->get_var("SHOW TABLES LIKE '$contestacoes_table'")) {
+            $contestacoes_sem_projeto = $wpdb->get_var(
+                "SELECT COUNT(*) FROM $contestacoes_table WHERE projeto_id IS NULL OR projeto_id = 0"
+            );
+            
+            if ($contestacoes_sem_projeto > 0) {
+                $wpdb->update(
+                    $contestacoes_table,
+                    ['projeto_id' => $projeto_id],
+                    ['projeto_id' => null]
+                );
+                
+                $wpdb->update(
+                    $contestacoes_table,
+                    ['projeto_id' => $projeto_id],
+                    ['projeto_id' => 0]
+                );
+                
+                error_log("Gestão Coletiva: $contestacoes_sem_projeto contestações migradas para o projeto do coletivo");
+            }
+        }
+        
+        // Migrar relatórios
+        $relatorios_table = $wpdb->prefix . 'gc_relatorios';
+        if ($wpdb->get_var("SHOW TABLES LIKE '$relatorios_table'")) {
+            $relatorios_sem_projeto = $wpdb->get_var(
+                "SELECT COUNT(*) FROM $relatorios_table WHERE projeto_id IS NULL OR projeto_id = 0"
+            );
+            
+            if ($relatorios_sem_projeto > 0) {
+                $wpdb->update(
+                    $relatorios_table,
+                    ['projeto_id' => $projeto_id],
+                    ['projeto_id' => null]
+                );
+                
+                $wpdb->update(
+                    $relatorios_table,
+                    ['projeto_id' => $projeto_id],
+                    ['projeto_id' => 0]
+                );
+                
+                error_log("Gestão Coletiva: $relatorios_sem_projeto relatórios migrados para o projeto do coletivo");
+            }
+        }
+    }
+    
+    // Método configurar_curso_principal_moodle removido - funcionalidade movida para Quilombo Laboratório
+    
+    /**
+     * Obtém configuração por projeto (fallback para global)
+     */
+    public static function get_setting_by_project($key, $projeto_id = null) {
+        global $wpdb;
+        
+        $table_name = $wpdb->prefix . 'gc_configuracoes';
+        
+        // Se projeto não especificado, usar projeto padrão
+        if ($projeto_id === null) {
+            $projeto_id = get_option('gc_projeto_padrao_id', 1);
+        }
+        
+        // A tela de configurações do projeto grava a chave PIX com nome próprio
+        if (in_array($key, array('chave_pix', 'nome_beneficiario_pix'), true)) {
+            $do_projeto = self::get_setting("projeto_{$projeto_id}_{$key}_projeto");
+            if ($do_projeto !== null && $do_projeto !== '') {
+                return $do_projeto;
+            }
+        }
+        
+        // Primeiro, tentar configuração específica do projeto
+        $valor = $wpdb->get_var($wpdb->prepare(
+            "SELECT valor FROM $table_name WHERE chave = %s AND projeto_id = %d",
+            $key,
+            $projeto_id
+        ));
+        
+        // Se não encontrou ou está vazia, tentar configuração global
+        if ($valor === null || $valor === '') {
+            $valor = $wpdb->get_var($wpdb->prepare(
+                "SELECT valor FROM $table_name WHERE chave = %s AND projeto_id IS NULL",
+                $key
+            ));
+        }
+        
+        return $valor;
+    }
+    
+    /**
+     * Atualiza configuração por projeto
+     */
+    public static function update_setting_by_project($key, $value, $projeto_id = null) {
+        global $wpdb;
+        
+        $table_name = $wpdb->prefix . 'gc_configuracoes';
+        
+        // Se projeto não especificado, usar projeto padrão
+        if ($projeto_id === null) {
+            $projeto_id = get_option('gc_projeto_padrao_id', 1);
+        }
+        
+        // Verificar se a configuração já existe para este projeto
+        $exists = $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM $table_name WHERE chave = %s AND projeto_id = %d",
+            $key,
+            $projeto_id
+        ));
+        
+        if ($exists) {
+            // Atualizar
+            return $wpdb->update(
+                $table_name,
+                ['valor' => $value],
+                ['chave' => $key, 'projeto_id' => $projeto_id]
+            );
+        } else {
+            // Inserir
+            return $wpdb->insert($table_name, [
+                'chave' => $key,
+                'valor' => $value,
+                'projeto_id' => $projeto_id
+            ]);
+        }
     }
 }

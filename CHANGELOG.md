@@ -25,6 +25,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Tudo que restava do Kanboard, que não faz mais parte do ecossistema. A coluna `kanboard_project_id` deixa de ser criada; onde já existe, fica sem uso
 
 ### Corrigido
+- O relatório de previsão do administrador não abria: a tela tinha mudado de pasta
 - Páginas e shortcodes de um projeto privado abriam para qualquer visitante
 - A verificação de certificado e as contestações revelavam quem doou como anônimo; despesas e projetos privados também eram certificados
 - Abrir o livro-caixa com previsões gravava lançamentos futuros. As previsões agora são só calculadas

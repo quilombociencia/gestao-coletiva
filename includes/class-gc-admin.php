@@ -941,10 +941,10 @@ class GC_Admin {
         $html = '<div class="gc-relatorio-gerado">';
         $html .= '<h3>Relatório do Período</h3>';
         $html .= '<p><strong>Período:</strong> ' . date('d/m/Y', strtotime($relatorio['periodo']['inicio'])) . ' - ' . date('d/m/Y', strtotime($relatorio['periodo']['fim'])) . '</p>';
-        $html .= '<p><strong>Saldo Inicial:</strong> R$ ' . number_format(abs($relatorio['saldo_inicial']), 2, ',', '.') . '</p>';
+        $html .= '<p><strong>Saldo Inicial:</strong> ' . gc_valor_em_reais($relatorio['saldo_inicial']) . '</p>';
         $html .= '<p><strong>Receitas:</strong> R$ ' . number_format($relatorio['movimentacao']['receitas'], 2, ',', '.') . '</p>';
         $html .= '<p><strong>Despesas:</strong> R$ ' . number_format($relatorio['movimentacao']['despesas'], 2, ',', '.') . '</p>';
-        $html .= '<p><strong>Saldo Final:</strong> R$ ' . number_format(abs($relatorio['saldo_final']), 2, ',', '.') . '</p>';
+        $html .= '<p><strong>Saldo Final:</strong> ' . gc_valor_em_reais($relatorio['saldo_final']) . '</p>';
         $html .= '<p><strong>Total de Lançamentos:</strong> ' . count($relatorio['lancamentos']) . '</p>';
         $html .= '</div>';
         
@@ -970,7 +970,7 @@ class GC_Admin {
         
         // Renderizar HTML do relatório
         ob_start();
-        include GC_PLUGIN_PATH . 'admin/views/relatorios/previsao.php';
+        include GC_PLUGIN_PATH . 'admin/views/coletivo/relatorios/previsao.php';
         $html = ob_get_clean();
         
         wp_send_json_success($html);

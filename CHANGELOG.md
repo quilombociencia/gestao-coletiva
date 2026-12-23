@@ -25,6 +25,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Tudo que restava do Kanboard, que não faz mais parte do ecossistema. A coluna `kanboard_project_id` deixa de ser criada; onde já existe, fica sem uso
 
 ### Corrigido
+- Atualização a partir da versão de um só projeto: lançamentos, contestações e relatórios ficam no fundo do coletivo, e cada projeto pode ter configurações próprias (o índice antigo impedia)
 - Telas do administrador: links de lançamentos, relatórios e contestações abriam "sem permissão"
 - Fundo privado não aparece mais para outras contas na tela Projetos, na busca e no Coletivo
 - Doação anônima: o nome só aparece para quem doou e para quem administra o fundo

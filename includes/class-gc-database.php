@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) {
 class GC_Database {
     
     /** Aumentar quando a estrutura das tabelas mudar */
-    const ESQUEMA = 2;
+    const ESQUEMA = 3;
     
     /**
      * Criar o que faltar nas tabelas de quem já tinha o plugin instalado
@@ -31,15 +31,40 @@ class GC_Database {
             delete_option($opcao);
         }
         
-        if ($colunas && $efetivacao) {
+        // O que valia para o projeto único continua nas configurações gerais, que o coletivo usa:
+        // uma cópia presa ao fundo ignoraria as mudanças feitas na tela
+        $wpdb->query(
+            "DELETE copia FROM {$wpdb->prefix}gc_configuracoes copia
+             JOIN {$wpdb->prefix}gc_configuracoes geral ON geral.chave = copia.chave AND geral.projeto_id IS NULL
+             WHERE copia.projeto_id IS NOT NULL AND copia.descricao = 'Configuração migrada para projeto padrão'
+             AND copia.valor IN ('', geral.valor)"
+        );
+        
+        if ($colunas && $efetivacao && !self::chave_unica_antiga()) {
             update_option('gc_esquema', self::ESQUEMA);
         } else {
             error_log('Gestão Coletiva: estrutura das tabelas incompleta: ' . $wpdb->last_error);
         }
     }
     
+    /**
+     * A versão de um projeto só aceitava cada configuração uma única vez
+     */
+    private static function chave_unica_antiga() {
+        global $wpdb;
+        
+        $tabela = $wpdb->prefix . 'gc_configuracoes';
+        return $wpdb->get_var("SHOW TABLES LIKE '$tabela'")
+            && $wpdb->get_row("SHOW INDEX FROM $tabela WHERE Key_name = 'chave' AND Non_unique = 0");
+    }
+    
     public static function create_tables() {
         global $wpdb;
+        
+        // Antes do dbDelta, que não troca um índice que já existe
+        if (self::chave_unica_antiga()) {
+            $wpdb->query("ALTER TABLE {$wpdb->prefix}gc_configuracoes DROP INDEX chave");
+        }
         
         $charset_collate = $wpdb->get_charset_collate();
         
@@ -601,9 +626,6 @@ class GC_Database {
             // 3. Migrar lançamentos existentes para o projeto do coletivo
             self::migrar_lancamentos_existentes($projeto_padrao_id);
             
-            // 4. Migrar configurações existentes para o projeto do coletivo
-            self::migrar_configuracoes_projeto_padrao($projeto_padrao_id);
-            
             // Configuração do Moodle removida - agora gerenciada pelo Quilombo Laboratório
             
             // Marcar como migrado
@@ -822,41 +844,6 @@ class GC_Database {
     }
     
     // Método configurar_curso_principal_moodle removido - funcionalidade movida para Quilombo Laboratório
-    
-    /**
-     * Migra configurações existentes para o projeto do coletivo
-     */
-    public static function migrar_configuracoes_projeto_padrao($projeto_id) {
-        global $wpdb;
-        
-        $config_table = $wpdb->prefix . 'gc_configuracoes';
-        
-        // Configurações globais que devem ser copiadas para o projeto padrão
-        $configs_projeto = [
-            'chave_pix',
-            'nome_beneficiario_pix',
-            'texto_agradecimento_certificado',
-            'logo_organizacao'
-        ];
-        
-        foreach ($configs_projeto as $chave) {
-            // Buscar configuração global
-            $valor = $wpdb->get_var($wpdb->prepare(
-                "SELECT valor FROM $config_table WHERE chave = %s AND projeto_id IS NULL",
-                $chave
-            ));
-            
-            if ($valor !== null) {
-                // Criar configuração específica do projeto
-                $wpdb->insert($config_table, [
-                    'chave' => $chave,
-                    'valor' => $valor,
-                    'descricao' => "Configuração migrada para projeto padrão",
-                    'projeto_id' => $projeto_id
-                ]);
-            }
-        }
-    }
     
     /**
      * Obtém configuração por projeto (fallback para global)

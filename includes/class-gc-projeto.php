@@ -5,8 +5,18 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Classe para gerenciamento de projetos
+ * Classe para gerenciamento de projetos/fundos
  * Versão 2.0.0 - Sistema Multi-Projetos
+ * 
+ * IMPORTANTE: Mudança conceitual do sistema:
+ * - "Projetos" no plugin Gestão Coletiva agora correspondem a "Fundos"
+ * - Mapeamento: Trilha Moodle → Projeto Laboratório → Fundo Gestão Coletiva → Categoria WordPress
+ * - Escolha da trilha principal é feita no plugin Quilombo Laboratório
+ * - Este plugin sincroniza com o Laboratório para gestão dos fundos
+ * 
+ * Fundos podem ser:
+ * - Fundo do Coletivo (único, principal - escolhido no Quilombo Laboratório)
+ * - Fundos de Trilhas (criados automaticamente pelo Quilombo Laboratório)
  */
 class GC_Projeto {
     
@@ -86,6 +96,41 @@ class GC_Projeto {
             "SELECT * FROM $table_name WHERE slug = %s",
             $slug
         ));
+    }
+    
+    /**
+     * Obter projeto por trilha
+     */
+    public static function get_by_trilha($trilha_id) {
+        global $wpdb;
+        
+        $table_name = $wpdb->prefix . 'gc_projetos';
+        
+        return $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM $table_name WHERE trilha_id = %d",
+            $trilha_id
+        ));
+    }
+    
+    /**
+     * Obter projeto do coletivo (principal)
+     */
+    public static function get_coletivo() {
+        global $wpdb;
+        
+        $table_name = $wpdb->prefix . 'gc_projetos';
+        
+        return $wpdb->get_row(
+            "SELECT * FROM $table_name WHERE tipo = 'coletivo' ORDER BY id ASC LIMIT 1"
+        );
+    }
+    
+    /**
+     * Verificar se projeto é do coletivo
+     */
+    public static function is_coletivo($projeto_id) {
+        $projeto = self::get_by_id($projeto_id);
+        return $projeto && $projeto->tipo === 'coletivo';
     }
     
     /**

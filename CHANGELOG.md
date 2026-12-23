@@ -5,6 +5,43 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+> **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
+
+## [2.0.2-beta] - 2025-10-27
+
+### 📚 Documentação
+- **README.md Atualizado**: Documentação completamente revisada e atualizada
+- **Nota sobre IA**: Adicionada transparência sobre uso de Claude como ferramenta de desenvolvimento
+- **Versioning Atualizado**: Alinhamento entre versões do README e CHANGELOG
+- **Preparação para Pull Request**: Documentação preparada para submissão aos autores originais
+
+### 🎯 Melhorias na Documentação
+- **Funcionalidades Detalhadas**: Especificações completas de todas as funcionalidades
+- **Sistema Multi-Projetos**: Documentação detalhada do sistema de múltiplos projetos
+- **APIs e Hooks**: Documentação técnica expandida para desenvolvedores
+- **Exemplos de Uso**: Casos de uso práticos e exemplos de implementação
+
+### 🔧 Transparência e Conformidade
+- **Disclosure IA**: Informação clara sobre uso de IA como ferramenta de desenvolvimento
+- **Créditos Mantidos**: Preservação total da autoria original do Quilombo Ciência
+- **Histórico Completo**: Changelog detalhado de todas as implementações
+
+## [2.0.1-beta] - 2025-09-19
+
+### 🔄 Removido - Integração com Moodle
+- **❌ Classe GC_Moodle_Integration**: Funcionalidade movida para plugin Quilombo Laboratório
+- **❌ Views de integração Moodle**: Páginas administrativas removidas
+- **❌ Campos moodle_course_id**: Estrutura de BD simplificada
+- **❌ Webhooks Moodle**: Redirecionamento para Quilombo Laboratório
+- **❌ JavaScript de integração**: Versão simplificada sem funcionalidades Moodle
+- **📦 Métodos deprecated**: Mantidos como deprecated para compatibilidade
+
+### ✨ Melhorado
+- **🏗️ Arquitetura simplificada**: Foco exclusivo na gestão financeira
+- **🔗 Integração com Quilombo Laboratório**: Sistema preparado para nova arquitetura
+- **📊 Estrutura de BD otimizada**: Tabelas gc_coletivo simplificada
+- **⚡ Performance**: Remoção de código não utilizado
+
 ## [2.0.0-beta] - 2025-01-09
 
 ### ✨ Adicionado - Sistema Multi-Projetos

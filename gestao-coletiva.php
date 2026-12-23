@@ -2,8 +2,8 @@
 /**
  * Plugin Name: Gestão Coletiva
  * Plugin URI: https://github.com/quilombociencia/gestao-coletiva
- * Description: Plugin para gestão coletiva de recursos do projeto, permite a arrecadação, gestão e prestação de contas em tempo real.
- * Version: 2.0.0-beta
+ * Description: Plugin para gestão coletiva de recursos do projeto, permite a arrecadação, gestão e prestação de contas em tempo real. Desenvolvido com auxílio de IA Claude (Anthropic) como ferramenta de desenvolvimento.
+ * Version: 2.0.2-beta
  * Author: Quilombo Ciência
  * License: GPL/GNU 3.0
  * Text Domain: gestao-coletiva
@@ -18,7 +18,7 @@ if (!defined('ABSPATH')) {
 // Define constants
 define('GC_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('GC_PLUGIN_PATH', plugin_dir_path(__FILE__));
-define('GC_VERSION', '2.0.0-beta');
+define('GC_VERSION', '2.0.1-beta');
 
 // Main plugin class
 class GestaoColetiva {
@@ -104,14 +104,14 @@ class GestaoColetiva {
         // Load classes individually, don't fail if one is missing
         $class_files = array(
             'includes/class-gc-database.php',
+            'includes/class-gc-trilha.php',
             'includes/class-gc-projeto.php',
             'includes/class-gc-lancamento.php',
             'includes/class-gc-contestacao.php',
             'includes/class-gc-relatorio.php',
             'includes/class-gc-api.php',
             'includes/class-gc-webhooks.php',
-            'includes/class-gc-moodle-integration.php',
-            'includes/class-gc-kanboard-integration.php'
+            'includes/class-gc-laboratorio-sync.php'
         );
         
         $loaded_classes = array();
@@ -166,16 +166,10 @@ class GestaoColetiva {
                 error_log('Gestão Coletiva: Sistema de webhooks inicializado');
             }
             
-            // Inicializar integração com Moodle
-            if (class_exists('GC_Moodle_Integration')) {
-                new GC_Moodle_Integration();
-                error_log('Gestão Coletiva: Integração Moodle inicializada');
-            }
-            
-            // Inicializar integração com Kanboard
-            if (class_exists('GC_Kanboard_Integration')) {
-                new GC_Kanboard_Integration();
-                error_log('Gestão Coletiva: Integração Kanboard inicializada');
+            // Inicializar sincronização com Quilombo Laboratório
+            if (class_exists('GC_Laboratorio_Sync')) {
+                GC_Laboratorio_Sync::get_instance();
+                error_log('Gestão Coletiva: Sincronização com Laboratório inicializada');
             }
             
         } catch (Exception $e) {
@@ -190,6 +184,9 @@ class GestaoColetiva {
         
         // Register shortcodes
         add_action('init', array($this, 'register_shortcodes'));
+        
+        // Setup AJAX handlers
+        add_action('wp_ajax_gc_laboratorio_sync_action', array($this, 'handle_laboratorio_sync_ajax'));
         
         // Setup rewrite rules for multi-projects URLs
         add_action('init', array($this, 'setup_rewrite_rules'));
@@ -272,7 +269,7 @@ class GestaoColetiva {
     
     public function enqueue_admin_scripts($hook) {
         // Carregar scripts em todas as páginas do plugin
-        $plugin_pages = array('gestao-coletiva', 'gc-coletivo', 'gc-projetos', 'gc-lancamentos', 'gc-contestacoes', 'gc-relatorios', 'gc-configuracoes', 'gc-moodle', 'gc-kanboard', 'gc-trilhas');
+        $plugin_pages = array('gestao-coletiva', 'gc-coletivo', 'gc-projetos', 'gc-lancamentos', 'gc-contestacoes', 'gc-relatorios', 'gc-configuracoes', 'gc-moodle', 'gc-trilhas');
         
         $is_plugin_page = false;
         foreach ($plugin_pages as $page) {
@@ -863,6 +860,45 @@ class GestaoColetiva {
         echo '<nav class="gc-breadcrumb">';
         echo implode(' <span class="separator">›</span> ', $breadcrumb);
         echo '</nav>';
+    }
+    
+    /**
+     * Handler AJAX para ações de sincronização com Laboratório
+     */
+    public function handle_laboratorio_sync_ajax() {
+        if (!wp_verify_nonce($_POST['nonce'], 'gc_lab_sync_nonce') || !current_user_can('manage_options')) {
+            wp_die('Acesso negado');
+        }
+        
+        $action = sanitize_text_field($_POST['sync_action']);
+        
+        if (!class_exists('GC_Laboratorio_Sync')) {
+            wp_send_json_error('Classe de sincronização não encontrada');
+            return;
+        }
+        
+        $sync = GC_Laboratorio_Sync::get_instance();
+        
+        try {
+            switch ($action) {
+                case 'reset':
+                    global $wpdb;
+                    $wpdb->query("DELETE FROM {$wpdb->prefix}gc_lab_sync_mappings");
+                    delete_option('gc_lab_initial_sync_done');
+                    delete_option('gc_lab_last_sync');
+                    
+                    wp_send_json_success([
+                        'message' => 'Mapeamentos de sincronização resetados com sucesso. A sincronização automática continuará funcionando.'
+                    ]);
+                    break;
+                    
+                default:
+                    wp_send_json_error('Ação não disponível: Sincronização agora é automática via Quilombo Laboratório');
+            }
+            
+        } catch (Exception $e) {
+            wp_send_json_error('Erro na sincronização: ' . $e->getMessage());
+        }
     }
 }
 

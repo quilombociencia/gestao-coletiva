@@ -142,25 +142,7 @@ class GC_Admin {
         
         
         // === FERRAMENTAS E INTEGRAÇÃO ===
-        if (current_user_can('manage_options')) {
-            add_submenu_page(
-                'gestao-coletiva',
-                __('Integração Moodle', 'gestao-coletiva'),
-                __('🎓 Integração Moodle', 'gestao-coletiva'),
-                'manage_options',
-                'gc-moodle',
-                array($this, 'moodle_integration_page')
-            );
-            
-            add_submenu_page(
-                'gestao-coletiva',
-                __('Integração Kanboard', 'gestao-coletiva'),
-                __('📋 Integração Kanboard', 'gestao-coletiva'),
-                'manage_options',
-                'gc-kanboard',
-                array($this, 'kanboard_integration_page')
-            );
-        }
+        // Integração Moodle removida - funcionalidade movida para Quilombo Laboratório
         
         // === API E CONFIGURAÇÕES ===
         add_submenu_page(
@@ -181,6 +163,9 @@ class GC_Admin {
                 'gc-configuracoes-plugin',
                 array($this, 'configuracoes_plugin_page')
             );
+            
+            // Configuração de trilha foi movida para o plugin Quilombo Laboratório
+            // Menu removido conforme especificação do sistema
             
         }
     }
@@ -227,9 +212,6 @@ class GC_Admin {
         include GC_PLUGIN_PATH . 'admin/views/moodle-integration.php';
     }
     
-    public function kanboard_integration_page() {
-        include GC_PLUGIN_PATH . 'admin/views/kanboard-integration.php';
-    }
     
     // === API E CONFIGURAÇÕES ===
     public function api_page() {
@@ -239,6 +221,8 @@ class GC_Admin {
     public function configuracoes_plugin_page() {
         include GC_PLUGIN_PATH . 'admin/views/configuracoes/configuracoes-plugin.php';
     }
+    
+    // Método trilha_coletivo_page removido - funcionalidade movida para Quilombo Laboratório
     
     
     public function ajax_criar_lancamento() {

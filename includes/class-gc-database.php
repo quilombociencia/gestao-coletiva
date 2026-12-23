@@ -117,12 +117,51 @@ class GC_Database {
             UNIQUE KEY chave_projeto (chave, projeto_id)
         ) $charset_collate;";
         
-        // Tabela de projetos - NOVA v2.0.0
+        // Tabela de configuração do coletivo - NOVA v2.0.0
+        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_coletivo (
+            id int(11) NOT NULL AUTO_INCREMENT,
+            trilha_id int(11) NULL COMMENT 'ID da trilha escolhida para representar o coletivo',
+            projeto_id int(11) NOT NULL COMMENT 'ID do projeto do coletivo',
+            configurado_em datetime NOT NULL,
+            configurado_por int(11) NOT NULL COMMENT 'Usuário que configurou',
+            ativo boolean DEFAULT TRUE,
+            PRIMARY KEY (id),
+            KEY trilha_id (trilha_id),
+            KEY projeto_id (projeto_id)
+        ) $charset_collate;";
+        
+        // Tabela de trilhas (gerenciadas pelo Quilombo Laboratório) - NOVA v2.0.0
+        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_trilhas (
+            id int(11) NOT NULL AUTO_INCREMENT,
+            nome varchar(255) NOT NULL,
+            slug varchar(255) NOT NULL UNIQUE,
+            descricao text,
+            tipo enum('aprendizagem', 'pesquisa', 'criacao') NOT NULL,
+            status enum('rascunho', 'ativo', 'pausado', 'finalizado') DEFAULT 'ativo',
+            facilitador_id int(11) NULL COMMENT 'Usuário facilitador da trilha',
+            meta_participantes int(11) NULL,
+            data_criacao datetime NOT NULL,
+            data_atualizacao datetime NULL,
+            data_finalizacao datetime NULL,
+            configuracoes_json text NULL COMMENT 'Configurações específicas em JSON',
+            PRIMARY KEY (id),
+            KEY slug (slug),
+            KEY tipo (tipo),
+            KEY status (status),
+            KEY facilitador_id (facilitador_id)
+        ) $charset_collate;";
+        
+        // Tabela de projetos (do coletivo ou criados por trilhas) - NOVA v2.0.0
         $tables[] = "CREATE TABLE {$wpdb->prefix}gc_projetos (
             id int(11) NOT NULL AUTO_INCREMENT,
+            trilha_id int(11) NULL COMMENT 'ID da trilha origem (NULL = projeto manual)',
+            kanboard_project_id int(11) NULL COMMENT 'ID do projeto no Kanboard',
+            wordpress_page_id int(11) NULL COMMENT 'ID da página no WordPress',
             slug varchar(100) NOT NULL UNIQUE,
             nome varchar(255) NOT NULL,
             descricao text,
+            tipo enum('coletivo', 'trilha') DEFAULT 'trilha' COMMENT 'Projeto do coletivo ou de trilha',
+            is_coletivo_principal boolean DEFAULT FALSE COMMENT 'Se é o projeto principal do coletivo',
             objetivo_financeiro decimal(15,2) NULL,
             data_inicio date NOT NULL,
             data_fim date NULL,
@@ -134,6 +173,11 @@ class GC_Database {
             data_criacao datetime NOT NULL,
             data_atualizacao datetime NOT NULL,
             PRIMARY KEY (id),
+            KEY trilha_id (trilha_id),
+            KEY kanboard_project_id (kanboard_project_id),
+            KEY wordpress_page_id (wordpress_page_id),
+            KEY slug (slug),
+            KEY tipo (tipo),
             KEY status (status),
             KEY visibilidade (visibilidade),
             KEY criador_id (criador_id),
@@ -526,8 +570,13 @@ class GC_Database {
             // 2. Adicionar campos projeto_id às tabelas existentes
             self::adicionar_campos_projeto_id();
             
-            // 3. Migrar configurações existentes para o projeto padrão
+            // 3. Migrar lançamentos existentes para o projeto do coletivo
+            self::migrar_lancamentos_existentes($projeto_padrao_id);
+            
+            // 4. Migrar configurações existentes para o projeto do coletivo
             self::migrar_configuracoes_projeto_padrao($projeto_padrao_id);
+            
+            // Configuração do Moodle removida - agora gerenciada pelo Quilombo Laboratório
             
             // Marcar como migrado
             add_option('gc_migrado_multiprojetos', true);
@@ -541,7 +590,7 @@ class GC_Database {
     }
     
     /**
-     * Cria o projeto padrão baseado nas configurações atuais
+     * Cria o projeto do coletivo baseado nas configurações atuais
      */
     public static function criar_projeto_padrao() {
         global $wpdb;
@@ -554,16 +603,19 @@ class GC_Database {
             return 1;
         }
         
-        // Obter dados do site WordPress atual
-        $site_name = get_bloginfo('name') ?: 'Projeto Principal';
-        $site_description = get_bloginfo('description') ?: 'Projeto de gestão coletiva de recursos';
+        // Obter dados do site WordPress atual para o Coletivo
+        $site_name = get_bloginfo('name') ?: 'Quilombo Ciência';
+        $site_description = get_bloginfo('description') ?: 'Coletivo de gestão colaborativa de recursos e projetos educacionais';
         $admin_user = get_users(['role' => 'administrator', 'number' => 1]);
         $criador_id = !empty($admin_user) ? $admin_user[0]->ID : 1;
         
         $projeto_data = [
             'id' => 1,
-            'slug' => 'projeto-principal',
+            'trilha_id' => NULL, // Projeto do coletivo pode ter trilha depois
+            'slug' => 'coletivo',
             'nome' => $site_name,
+            'tipo' => 'coletivo', // Marcar como projeto do coletivo
+            'is_coletivo_principal' => TRUE, // Projeto principal do coletivo
             'descricao' => $site_description,
             'objetivo_financeiro' => null,
             'data_inicio' => current_time('mysql', false),
@@ -662,7 +714,89 @@ class GC_Database {
     }
     
     /**
-     * Migra configurações existentes para o projeto padrão
+     * Migrar lançamentos existentes para o projeto do coletivo
+     */
+    public static function migrar_lancamentos_existentes($projeto_id) {
+        global $wpdb;
+        
+        $lancamentos_table = $wpdb->prefix . 'gc_lancamentos';
+        
+        // Verificar se já existem lançamentos com projeto_id definido
+        $lancamentos_sem_projeto = $wpdb->get_var(
+            "SELECT COUNT(*) FROM $lancamentos_table WHERE projeto_id IS NULL OR projeto_id = 0"
+        );
+        
+        if ($lancamentos_sem_projeto > 0) {
+            // Atribuir todos os lançamentos existentes ao projeto do coletivo
+            $result = $wpdb->update(
+                $lancamentos_table,
+                ['projeto_id' => $projeto_id],
+                ['projeto_id' => null]
+            );
+            
+            // Também pegar os que têm projeto_id = 0
+            $wpdb->update(
+                $lancamentos_table,
+                ['projeto_id' => $projeto_id],
+                ['projeto_id' => 0]
+            );
+            
+            error_log("Gestão Coletiva: $lancamentos_sem_projeto lançamentos migrados para o projeto do coletivo (ID: $projeto_id)");
+        }
+        
+        // Migrar contestações também
+        $contestacoes_table = $wpdb->prefix . 'gc_contestacoes';
+        if ($wpdb->get_var("SHOW TABLES LIKE '$contestacoes_table'")) {
+            $contestacoes_sem_projeto = $wpdb->get_var(
+                "SELECT COUNT(*) FROM $contestacoes_table WHERE projeto_id IS NULL OR projeto_id = 0"
+            );
+            
+            if ($contestacoes_sem_projeto > 0) {
+                $wpdb->update(
+                    $contestacoes_table,
+                    ['projeto_id' => $projeto_id],
+                    ['projeto_id' => null]
+                );
+                
+                $wpdb->update(
+                    $contestacoes_table,
+                    ['projeto_id' => $projeto_id],
+                    ['projeto_id' => 0]
+                );
+                
+                error_log("Gestão Coletiva: $contestacoes_sem_projeto contestações migradas para o projeto do coletivo");
+            }
+        }
+        
+        // Migrar relatórios
+        $relatorios_table = $wpdb->prefix . 'gc_relatorios';
+        if ($wpdb->get_var("SHOW TABLES LIKE '$relatorios_table'")) {
+            $relatorios_sem_projeto = $wpdb->get_var(
+                "SELECT COUNT(*) FROM $relatorios_table WHERE projeto_id IS NULL OR projeto_id = 0"
+            );
+            
+            if ($relatorios_sem_projeto > 0) {
+                $wpdb->update(
+                    $relatorios_table,
+                    ['projeto_id' => $projeto_id],
+                    ['projeto_id' => null]
+                );
+                
+                $wpdb->update(
+                    $relatorios_table,
+                    ['projeto_id' => $projeto_id],
+                    ['projeto_id' => 0]
+                );
+                
+                error_log("Gestão Coletiva: $relatorios_sem_projeto relatórios migrados para o projeto do coletivo");
+            }
+        }
+    }
+    
+    // Método configurar_curso_principal_moodle removido - funcionalidade movida para Quilombo Laboratório
+    
+    /**
+     * Migra configurações existentes para o projeto do coletivo
      */
     public static function migrar_configuracoes_projeto_padrao($projeto_id) {
         global $wpdb;

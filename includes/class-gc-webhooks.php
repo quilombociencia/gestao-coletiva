@@ -2,7 +2,7 @@
 
 /**
  * Sistema de Webhooks para integrações do ecossistema
- * Permite comunicação entre WordPress, Moodle e Kanboard
+ * Permite comunicação entre WordPress e Moodle (Kanboard substituído pelo Quilombo Laboratório)
  * 
  * @package GestaoColetiva
  * @subpackage Webhooks
@@ -57,8 +57,7 @@ class GC_Webhooks {
      */
     private static function load_webhook_urls() {
         self::$webhook_urls = get_option('gc_webhook_urls', [
-            'moodle' => get_option('gc_moodle_webhook_url', ''),
-            'kanboard' => get_option('gc_kanboard_webhook_url', '')
+            'moodle' => get_option('gc_moodle_webhook_url', '')
         ]);
     }
     
@@ -83,22 +82,7 @@ class GC_Webhooks {
             ]
         ]);
         
-        // Endpoint para receber webhooks do Kanboard
-        register_rest_route('gestao-coletiva/v1', '/webhooks/kanboard', [
-            'methods' => 'POST',
-            'callback' => [__CLASS__, 'handle_kanboard_webhook'],
-            'permission_callback' => [__CLASS__, 'verify_webhook_signature'],
-            'args' => [
-                'event_name' => [
-                    'required' => true,
-                    'type' => 'string'
-                ],
-                'event_data' => [
-                    'required' => true,
-                    'type' => 'object'
-                ]
-            ]
-        ]);
+        // Kanboard webhooks removed - functionality moved to Quilombo Laboratorio plugin
         
         // Endpoint para configurar webhooks
         register_rest_route('gestao-coletiva/v1', '/webhooks/configure', [
@@ -192,26 +176,14 @@ class GC_Webhooks {
         $data = $request->get_param('data');
         
         try {
-            switch ($event) {
-                case 'user_enrolment_created':
-                    self::process_moodle_enrolment($data);
-                    break;
-                    
-                case 'course_created':
-                    self::process_moodle_course_created($data);
-                    break;
-                    
-                case 'course_updated':
-                    self::process_moodle_course_updated($data);
-                    break;
-                    
-                default:
-                    error_log("GC Webhook: Evento Moodle não reconhecido: $event");
-            }
+            // Moodle events are now handled by Quilombo Laboratorio plugin
+            error_log("GC Webhook: Evento Moodle '$event' redirecionado para Quilombo Laboratório");
             
+            // Return success but don't process - let Quilombo Laboratorio handle it
             return new WP_REST_Response([
                 'success' => true,
-                'message' => 'Webhook processado com sucesso'
+                'message' => 'Evento Moodle deve ser processado pelo Quilombo Laboratório',
+                'redirected' => true
             ], 200);
             
         } catch (Exception $e) {
@@ -224,61 +196,16 @@ class GC_Webhooks {
         }
     }
     
-    /**
-     * Processar webhook do Kanboard
-     */
-    public static function handle_kanboard_webhook($request) {
-        $event = $request->get_param('event_name');
-        $data = $request->get_param('event_data');
-        
-        try {
-            switch ($event) {
-                case 'project.create':
-                    self::process_kanboard_project_created($data);
-                    break;
-                    
-                case 'project.update':
-                    self::process_kanboard_project_updated($data);
-                    break;
-                    
-                case 'task.create':
-                    self::process_kanboard_task_created($data);
-                    break;
-                    
-                case 'task.close':
-                    self::process_kanboard_task_completed($data);
-                    break;
-                    
-                default:
-                    error_log("GC Webhook: Evento Kanboard não reconhecido: $event");
-            }
-            
-            return new WP_REST_Response([
-                'success' => true,
-                'message' => 'Webhook processado com sucesso'
-            ], 200);
-            
-        } catch (Exception $e) {
-            error_log("GC Webhook Kanboard Error: " . $e->getMessage());
-            
-            return new WP_REST_Response([
-                'success' => false,
-                'message' => 'Erro ao processar webhook: ' . $e->getMessage()
-            ], 500);
-        }
-    }
     
     /**
      * Configurar URLs de webhook
      */
     public static function configure_webhooks($request) {
         $moodle_url = sanitize_url($request->get_param('moodle_webhook_url'));
-        $kanboard_url = sanitize_url($request->get_param('kanboard_webhook_url'));
         $webhook_secret = sanitize_text_field($request->get_param('webhook_secret'));
         
         // Salvar configurações
         update_option('gc_moodle_webhook_url', $moodle_url);
-        update_option('gc_kanboard_webhook_url', $kanboard_url);
         
         if (!empty($webhook_secret)) {
             update_option('gc_webhook_secret', $webhook_secret);
@@ -292,7 +219,6 @@ class GC_Webhooks {
             'message' => 'Configurações de webhook atualizadas',
             'configured_webhooks' => [
                 'moodle' => !empty($moodle_url),
-                'kanboard' => !empty($kanboard_url),
                 'secret_configured' => !empty(get_option('gc_webhook_secret'))
             ]
         ], 200);
@@ -300,89 +226,9 @@ class GC_Webhooks {
     
     // ============ PROCESSADORES DE EVENTOS ============
     
-    /**
-     * Processar inscrição no Moodle
-     */
-    private static function process_moodle_enrolment($data) {
-        if (!class_exists('GC_Moodle_Integration')) {
-            return;
-        }
-        
-        $integration = new GC_Moodle_Integration();
-        $integration->process_course_enrolment($data);
-    }
+    // Moodle integration methods removed - functionality moved to Quilombo Laboratorio plugin
     
-    /**
-     * Processar criação de curso no Moodle
-     */
-    private static function process_moodle_course_created($data) {
-        if (!class_exists('GC_Moodle_Integration')) {
-            return;
-        }
-        
-        $integration = new GC_Moodle_Integration();
-        $integration->create_project_from_course($data);
-    }
-    
-    /**
-     * Processar atualização de curso no Moodle
-     */
-    private static function process_moodle_course_updated($data) {
-        if (!class_exists('GC_Moodle_Integration')) {
-            return;
-        }
-        
-        $integration = new GC_Moodle_Integration();
-        $integration->update_project_from_course($data);
-    }
-    
-    /**
-     * Processar criação de projeto no Kanboard
-     */
-    private static function process_kanboard_project_created($data) {
-        if (!class_exists('GC_Kanboard_Integration')) {
-            return;
-        }
-        
-        $integration = new GC_Kanboard_Integration();
-        $integration->create_project_from_kanboard($data);
-    }
-    
-    /**
-     * Processar atualização de projeto no Kanboard
-     */
-    private static function process_kanboard_project_updated($data) {
-        if (!class_exists('GC_Kanboard_Integration')) {
-            return;
-        }
-        
-        $integration = new GC_Kanboard_Integration();
-        $integration->update_project_from_kanboard($data);
-    }
-    
-    /**
-     * Processar criação de tarefa no Kanboard
-     */
-    private static function process_kanboard_task_created($data) {
-        if (!class_exists('GC_Kanboard_Integration')) {
-            return;
-        }
-        
-        $integration = new GC_Kanboard_Integration();
-        $integration->create_expense_from_task($data);
-    }
-    
-    /**
-     * Processar conclusão de tarefa no Kanboard
-     */
-    private static function process_kanboard_task_completed($data) {
-        if (!class_exists('GC_Kanboard_Integration')) {
-            return;
-        }
-        
-        $integration = new GC_Kanboard_Integration();
-        $integration->finalize_task_expense($data);
-    }
+    // Kanboard integration methods removed - functionality moved to Quilombo Laboratorio plugin
     
     /**
      * Obter status dos webhooks

@@ -138,7 +138,7 @@ $configuracoes = array(
                            min="1" 
                            class="small-text">
                     <p class="description">
-                        <?php _e('Tempo para análise de respostas a contestações.', 'gestao-coletiva'); ?>
+                        <?php _e('Tempo para quem contestou analisar a resposta. Sem análise no prazo, a resposta vale como aceita.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>

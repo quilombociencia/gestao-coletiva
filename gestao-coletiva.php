@@ -379,7 +379,8 @@ class GestaoColetiva {
     public function projeto_painel_shortcode($atts) {
         $atts = shortcode_atts([
             'projeto' => '',
-            'id' => ''
+            'id' => '',
+            'cabecalho' => 'sim' // 'nao' dentro de uma página que já apresenta o projeto
         ], $atts, 'gc_projeto_painel');
         
         // Garantir que as classes necessárias estejam carregadas
@@ -412,7 +413,8 @@ class GestaoColetiva {
     public function projeto_lancamentos_shortcode($atts) {
         $atts = shortcode_atts([
             'projeto' => '',
-            'id' => ''
+            'id' => '',
+            'cabecalho' => 'sim' // 'nao' dentro de uma página que já apresenta o projeto
         ], $atts, 'gc_projeto_lancamentos');
         
         // Garantir que as classes necessárias estejam carregadas
@@ -445,7 +447,8 @@ class GestaoColetiva {
     public function projeto_livro_caixa_shortcode($atts) {
         $atts = shortcode_atts([
             'projeto' => '',
-            'id' => ''
+            'id' => '',
+            'cabecalho' => 'sim' // 'nao' dentro de uma página que já apresenta o projeto
         ], $atts, 'gc_projeto_livro_caixa');
         
         // Garantir que as classes necessárias estejam carregadas

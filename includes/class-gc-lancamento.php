@@ -707,14 +707,6 @@ class GC_Lancamento {
                     }
                     break;
                     
-                case 'contestado':
-                    if ($lancamento->tipo_prazo === 'analise_resposta') {
-                        // Contestação procedente vencida = mantém contestado
-                        // (Lançamento já está em 'contestado' que indica procedente)
-                        // Nenhuma ação necessária, apenas comentário para clareza
-                    }
-                    break;
-                    
                 case 'em_disputa':
                     break;
             }

@@ -153,6 +153,18 @@ class GC_Contestacao {
         ));
     }
     
+    /**
+     * Resposta aceita. Improcedente: o lançamento estava certo. Procedente com correção:
+     * vale com os dados novos. Procedente sem correção: segue contestado, fora do saldo.
+     */
+    private static function concluir_lancamento($id, $lancamento_id) {
+        $lancamento = GC_Lancamento::obter($lancamento_id);
+        if ($lancamento && ($lancamento->estado === 'confirmado'
+            || ($lancamento->estado === 'contestado' && self::foi_corrigida($id)))) {
+            GC_Lancamento::atualizar_estado($lancamento->id, 'aceito');
+        }
+    }
+    
     public static function analisar($id, $aceitar) {
         global $wpdb;
         
@@ -178,12 +190,7 @@ class GC_Contestacao {
         
         if ($result !== false) {
             if ($aceitar) {
-                // Improcedente e aceita: o lançamento estava certo. Procedente com correção
-                // aceita: vale com os dados novos. Procedente sem correção: segue contestado
-                $lancamento = GC_Lancamento::obter($contestacao->lancamento_id);
-                if ($lancamento->estado === 'confirmado' || ($lancamento->estado === 'contestado' && self::foi_corrigida($id))) {
-                    GC_Lancamento::atualizar_estado($lancamento->id, 'aceito');
-                }
+                self::concluir_lancamento($id, $contestacao->lancamento_id);
             } else {
                 GC_Lancamento::atualizar_estado($contestacao->lancamento_id, 'em_disputa');
             }
@@ -434,17 +441,8 @@ class GC_Contestacao {
                 array('id' => $contestacao->id)
             );
             
-            // Verificar estado atual do lançamento para determinar se a resposta foi procedente/improcedente
-            $lancamento_atual = GC_Lancamento::obter($contestacao->lancamento_id);
-            
-            if ($lancamento_atual->estado === 'contestado') {
-                // Admin marcou como procedente, mantém contestado
-                // Não altera estado do lançamento
-            } elseif ($lancamento_atual->estado === 'confirmado') {
-                // Admin marcou como improcedente, por vencimento aceita = aceito
-                GC_Lancamento::atualizar_estado($contestacao->lancamento_id, 'aceito');
-            }
-            
+            // Sem análise no prazo, a resposta vale como aceita
+            self::concluir_lancamento($contestacao->id, $contestacao->lancamento_id);
             $total_processadas++;
         }
         

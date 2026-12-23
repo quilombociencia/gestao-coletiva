@@ -8,6 +8,8 @@ if (!$projeto) {
     return;
 }
 
+$mostrar_cabecalho = ($atts['cabecalho'] ?? 'sim') !== 'nao';
+
 // Verificar se usuário pode contribuir
 $pode_contribuir = GC_Permissao::pode('lancar_receita', $projeto->id);
 
@@ -40,6 +42,7 @@ if (!empty($numero_busca)) {
 
 <div class="gc-projeto-lancamentos-container">
     
+    <?php if ($mostrar_cabecalho): ?>
     <!-- Breadcrumb -->
     <nav class="gc-breadcrumb">
         <a href="<?php echo home_url(); ?>"><?php _e('Início', 'gestao-coletiva'); ?></a>
@@ -71,6 +74,7 @@ if (!empty($numero_busca)) {
             <?php _e('Livro-Caixa', 'gestao-coletiva'); ?>
         </a>
     </nav>
+    <?php endif; ?>
     
     <!-- Resumo financeiro rápido -->
     <div class="gc-resumo-rapido">
@@ -289,6 +293,7 @@ if (!empty($numero_busca)) {
     </div>
     
     <!-- Link para voltar ao painel do projeto -->
+    <?php if ($mostrar_cabecalho): ?>
     <div class="gc-navigation">
         <a href="<?php echo home_url('/projeto/' . $projeto->slug . '/'); ?>" 
            class="gc-button gc-button-secondary">
@@ -299,6 +304,7 @@ if (!empty($numero_busca)) {
             <?php _e('Ver Livro-Caixa Completo', 'gestao-coletiva'); ?> →
         </a>
     </div>
+    <?php endif; ?>
     
 </div>
 

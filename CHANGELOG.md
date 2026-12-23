@@ -10,6 +10,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Adicionado
+- `cabecalho="nao"` nos shortcodes de um projeto, para usá-los em páginas que já apresentam o projeto
 - Configurações: botão para apagar cópias de lançamentos recorrentes criadas por versões anteriores, guardando-as antes
 - Permissões por fundo (`GC_Permissao`): ver, lançar receita, lançar despesa, efetivar e administrar são decididos para cada fundo. Com o Quilombo Lab ativo valem os papéis do projeto; sem ele, a lista de membros do fundo
 - Qualquer pessoa contribui com um fundo ativo, mesmo sem conta, até o limite para doações anônimas. Acima dele é preciso ter cadastro no site
@@ -34,7 +35,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Fundo privado não aparece mais para outras contas na tela Projetos, na busca e no Coletivo
 - Doação anônima: o nome só aparece para quem doou e para quem administra o fundo
 - Editar um lançamento não duplica os anexos, remove os marcados e grava a opção "anônima" e a recorrência
-- Contestação procedente com correção: se quem contestou aceitar, o lançamento volta ao saldo com os dados corrigidos
+- Contestação procedente com correção: se quem contestou aceitar, ou não responder no prazo, o lançamento volta ao saldo com os dados corrigidos
 - A janela do resultado da votação descreve o efeito certo sobre o lançamento
 - O painel soma e lista todos os projetos que a pessoa pode ver
 - Aspas não ganham mais barras ao salvar; os prazos seguem o fuso do site

@@ -226,6 +226,7 @@ jQuery(document).ready(function($) {
         
         html += '<div id="correcoes-container" style="display:none; border: 1px solid #ddd; padding: 15px; margin: 10px 0; background: #f9f9f9;">';
         html += '<h4>Correções (opcional)</h4>';
+        html += '<p><small>Com correção, o lançamento volta ao saldo com os dados novos quando quem contestou aceitar ou o prazo de análise acabar. Sem correção, fica fora do saldo.</small></p>';
         html += '<p><label><input type="checkbox" name="corrigir_valor" id="corrigir-valor"> Corrigir valor</label>';
         html += '<br><input type="number" name="novo_valor" step="0.01" min="0" style="width: 150px; margin-left: 20px;" disabled></p>';
         html += '<p><label><input type="checkbox" name="corrigir_descricao" id="corrigir-descricao"> Corrigir descrição breve</label>';

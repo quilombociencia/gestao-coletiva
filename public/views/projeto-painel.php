@@ -8,6 +8,8 @@ if (!$projeto) {
     return;
 }
 
+$mostrar_cabecalho = ($atts['cabecalho'] ?? 'sim') !== 'nao';
+
 // Obter resumo financeiro
 $resumo = GC_Projeto::get_financial_summary($projeto->id);
 
@@ -35,6 +37,7 @@ $lancamentos_recentes = GC_Lancamento::listar([
 
 <div class="gc-projeto-painel" data-projeto-id="<?php echo $projeto->id; ?>">
     
+    <?php if ($mostrar_cabecalho): ?>
     <!-- Header do Projeto -->
     <div class="gc-projeto-header">
         <div class="gc-header-content">
@@ -56,6 +59,7 @@ $lancamentos_recentes = GC_Lancamento::listar([
             <?php endif; ?>
         </div>
     </div>
+    <?php endif; ?>
     
     <!-- Resumo Financeiro -->
     <div class="gc-resumo-financeiro">

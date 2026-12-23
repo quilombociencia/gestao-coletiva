@@ -212,7 +212,7 @@ Lista todos os projetos públicos:
 
 #### `[gc_projeto_painel]`
 Painel específico de um projeto:
-- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`
+- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`, `cabecalho="nao"` para esconder título, descrição e navegação
 - Informações financeiras do projeto
 - Progresso da meta (se configurada)
 - Lançamentos recentes
@@ -220,7 +220,7 @@ Painel específico de um projeto:
 
 #### `[gc_projeto_lancamentos]`
 Interface de lançamentos por projeto:
-- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`
+- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`, `cabecalho="nao"` para esconder título, descrição e navegação
 - Formulários específicos do projeto
 - Informações PIX do projeto
 - Lista de lançamentos filtrada
@@ -228,7 +228,7 @@ Interface de lançamentos por projeto:
 
 #### `[gc_projeto_livro_caixa]`
 Livro-caixa específico do projeto:
-- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`
+- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`, `cabecalho="nao"` para esconder título, descrição e navegação
 - Dados financeiros isolados
 - Gráficos específicos do projeto
 - Exportação por projeto
@@ -243,7 +243,7 @@ Livro-caixa específico do projeto:
 5. **Em Contestação**: Questionado por usuário
 6. **Contestado**: Contestação procedente
 7. **Confirmado**: Contestação improcedente, aguardando análise
-8. **Aceito**: Análise aceita pelo contestante
+8. **Aceito**: Resposta aceita por quem contestou, ou prazo de análise encerrado. Inclui o lançamento corrigido, que volta ao saldo com os dados novos
 9. **Em Disputa**: Análise rejeitada, vai para comunidade
 10. **Retificado/Contestado pela Comunidade**: Decisão final
 

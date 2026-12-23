@@ -8,6 +8,8 @@ if (!$projeto) {
     return;
 }
 
+$mostrar_cabecalho = ($atts['cabecalho'] ?? 'sim') !== 'nao';
+
 // Processar parâmetros de filtro
 list($periodo_inicio, $periodo_fim) = gc_periodo_do_pedido('inicio', 'fim');
 
@@ -44,6 +46,7 @@ $evolucao = GC_Relatorio::gerar_relatorio_periodo($periodo_inicio . ' 00:00:00',
 
 <div class="gc-projeto-livro-caixa-container">
     
+    <?php if ($mostrar_cabecalho): ?>
     <!-- Breadcrumb -->
     <nav class="gc-breadcrumb">
         <a href="<?php echo home_url(); ?>"><?php _e('Início', 'gestao-coletiva'); ?></a>
@@ -75,6 +78,7 @@ $evolucao = GC_Relatorio::gerar_relatorio_periodo($periodo_inicio . ' 00:00:00',
             <?php _e('Livro-Caixa', 'gestao-coletiva'); ?>
         </a>
     </nav>
+    <?php endif; ?>
     
     <!-- Resumo Financeiro Geral -->
     <div class="gc-resumo-geral">
@@ -304,6 +308,7 @@ $evolucao = GC_Relatorio::gerar_relatorio_periodo($periodo_inicio . ' 00:00:00',
     </div>
     
     <!-- Link para navegação -->
+    <?php if ($mostrar_cabecalho): ?>
     <div class="gc-navigation">
         <a href="<?php echo home_url('/projeto/' . $projeto->slug . '/'); ?>" 
            class="gc-button gc-button-secondary">
@@ -314,6 +319,7 @@ $evolucao = GC_Relatorio::gerar_relatorio_periodo($periodo_inicio . ' 00:00:00',
             <?php _e('Ver Lançamentos Recentes', 'gestao-coletiva'); ?> →
         </a>
     </div>
+    <?php endif; ?>
     
 </div>
 
@@ -638,6 +644,10 @@ $evolucao = GC_Relatorio::gerar_relatorio_periodo($periodo_inicio . ' 00:00:00',
     .gc-table {
         font-size: 0.9em;
     }
+}
+
+.gc-resumo-geral .gc-stat-label {
+    color: #fff;
 }
 
 /* Responsivo */

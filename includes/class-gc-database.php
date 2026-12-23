@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) {
 class GC_Database {
     
     /** Aumentar quando a estrutura das tabelas mudar */
-    const ESQUEMA = 3;
+    const ESQUEMA = 4;
     
     /**
      * Criar o que faltar nas tabelas de quem já tinha o plugin instalado
@@ -183,7 +183,7 @@ class GC_Database {
             ql_project_id bigint(20) NULL COMMENT 'Projeto do Quilombo Lab a que o fundo pertence',
             slug varchar(100) NOT NULL UNIQUE,
             nome varchar(255) NOT NULL,
-            descricao text,
+            descricao longtext,
             tipo enum('coletivo', 'trilha') DEFAULT 'trilha' COMMENT 'Projeto do coletivo ou de trilha',
             is_coletivo_principal boolean DEFAULT FALSE COMMENT 'Se é o projeto principal do coletivo',
             objetivo_financeiro decimal(15,2) NULL,

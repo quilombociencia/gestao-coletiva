@@ -93,6 +93,16 @@ class GC_Projeto {
     }
     
     /**
+     * Descrição sem marcação: a que vem do Moodle traz HTML
+     */
+    public static function descricao_em_texto($projeto) {
+        $texto = preg_replace('#<br\s*/?>|</(p|div|li|h[1-6])>#i', "\n", (string) $projeto->descricao);
+        $texto = html_entity_decode(wp_strip_all_tags($texto), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $texto = preg_replace(['/[^\S\n]+/u', '/ ?\n\s*/u'], [' ', "\n"], $texto);
+        return trim($texto);
+    }
+    
+    /**
      * O próprio projeto, ou null se a pessoa atual não puder vê-lo
      */
     public static function se_puder_ver($projeto) {

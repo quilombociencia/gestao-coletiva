@@ -57,8 +57,8 @@ if (!empty($numero_busca)) {
     <!-- Header do projeto -->
     <div class="gc-projeto-header">
         <h1><?php echo esc_html($projeto->nome); ?> - <?php _e('Lançamentos', 'gestao-coletiva'); ?></h1>
-        <?php if ($projeto->descricao): ?>
-            <p class="gc-projeto-descricao"><?php echo esc_html($projeto->descricao); ?></p>
+        <?php $descricao = GC_Projeto::descricao_em_texto($projeto); if ($descricao): ?>
+            <p class="gc-projeto-descricao"><?php echo nl2br(esc_html($descricao)); ?></p>
         <?php endif; ?>
     </div>
     

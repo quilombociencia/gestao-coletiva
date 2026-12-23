@@ -64,8 +64,8 @@ $doacoes_recentes = GC_Lancamento::listar([
         <div class="gc-campanha-info">
             <h1><?php _e('Apoie:', 'gestao-coletiva'); ?> <?php echo esc_html($projeto->nome); ?></h1>
             
-            <?php if ($projeto->descricao): ?>
-                <p class="gc-projeto-descricao"><?php echo esc_html($projeto->descricao); ?></p>
+            <?php $descricao = GC_Projeto::descricao_em_texto($projeto); if ($descricao): ?>
+                <p class="gc-projeto-descricao"><?php echo nl2br(esc_html($descricao)); ?></p>
             <?php endif; ?>
             
             <?php if ($meta_atingida && $pode_contribuir): ?>
@@ -103,47 +103,29 @@ $doacoes_recentes = GC_Lancamento::listar([
     </div>
     <?php endif; ?>
     
-    <!-- Informações importantes -->
-    <div class="gc-info-importante">
-        <div class="gc-info-item">
-            <div class="gc-info-icon">🔍</div>
-            <div class="gc-info-content">
-                <h3><?php _e('Transparência Total', 'gestao-coletiva'); ?></h3>
-                <p><?php _e('Todas as doações são públicas e verificáveis. Você pode acompanhar como cada centavo é usado.', 'gestao-coletiva'); ?></p>
-            </div>
-        </div>
-        
-        <div class="gc-info-item">
-            <div class="gc-info-icon">📄</div>
-            <div class="gc-info-content">
-                <h3><?php _e('Certificado Digital', 'gestao-coletiva'); ?></h3>
-                <p><?php _e('Após a verificação, você receberá um certificado digital de doação com QR Code para autenticidade.', 'gestao-coletiva'); ?></p>
-            </div>
-        </div>
-        
-        <div class="gc-info-item">
-            <div class="gc-info-icon">💡</div>
-            <div class="gc-info-content">
-                <h3><?php _e('Sistema Colaborativo', 'gestao-coletiva'); ?></h3>
-                <p><?php _e('A comunidade pode contestar e verificar todos os lançamentos, garantindo a veracidade das informações.', 'gestao-coletiva'); ?></p>
-            </div>
-        </div>
-    </div>
-    
     <!-- Formulário de doação -->
     <?php if ($pode_contribuir): ?>
     <div class="gc-form-doacao">
-        <h2><?php _e('Fazer Doação', 'gestao-coletiva'); ?></h2>
+        <h2 id="gcTituloDoacao"><?php _e('Fazer Doação', 'gestao-coletiva'); ?></h2>
+        
+        <!-- Aparece depois do registro, junto com as instruções para PIX -->
+        <div id="gcDoacaoRegistrada" class="gc-doacao-registrada" role="status" tabindex="-1" style="display: none;">
+            <p><?php _e('Número do lançamento:', 'gestao-coletiva'); ?> <strong id="gcNumeroDoacao"></strong></p>
+            <p><?php echo !empty($chave_pix)
+                ? esc_html__('Anote o número e faça o PIX com os dados abaixo.', 'gestao-coletiva')
+                : esc_html__('Anote o número para acompanhar a verificação.', 'gestao-coletiva'); ?></p>
+            <a id="gcAcompanharDoacao" class="gc-button gc-button-secondary" href="<?php echo esc_url(home_url('/projeto/' . $projeto->slug . '/lancamentos/')); ?>"><?php _e('Acompanhar esta doação', 'gestao-coletiva'); ?></a>
+        </div>
         
         <!-- Valores sugeridos -->
         <div class="gc-valores-sugeridos">
             <h3><?php _e('Valores sugeridos:', 'gestao-coletiva'); ?></h3>
             <div class="gc-valores-grid">
-                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(25.00, this)">R$ 25</button>
-                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(50.00, this)">R$ 50</button>
-                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(100.00, this)">R$ 100</button>
-                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(200.00, this)">R$ 200</button>
-                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(500.00, this)">R$ 500</button>
+                <?php foreach ([25, 50, 100, 200, 500] as $sugerido): ?>
+                    <?php if (is_user_logged_in() || $sugerido <= $limite_sem_identificacao): ?>
+                <button type="button" class="gc-valor-sugerido" onclick="gcDefinirValorDoacao(<?php echo $sugerido; ?>, this)">R$ <?php echo $sugerido; ?></button>
+                    <?php endif; ?>
+                <?php endforeach; ?>
                 <button type="button" class="gc-valor-custom" onclick="gcMostrarCampoPersonalizado(this)"><?php _e('Outro valor', 'gestao-coletiva'); ?></button>
             </div>
         </div>
@@ -276,6 +258,33 @@ $doacoes_recentes = GC_Lancamento::listar([
         <p><?php _e('Este fundo não está recebendo contribuições no momento.', 'gestao-coletiva'); ?></p>
     </div>
     <?php endif; ?>
+    
+    <!-- Informações importantes -->
+    <div class="gc-info-importante">
+        <div class="gc-info-item">
+            <div class="gc-info-icon">🔍</div>
+            <div class="gc-info-content">
+                <h3><?php _e('Transparência Total', 'gestao-coletiva'); ?></h3>
+                <p><?php _e('Todas as doações são públicas e verificáveis. Você pode acompanhar como cada centavo é usado.', 'gestao-coletiva'); ?></p>
+            </div>
+        </div>
+        
+        <div class="gc-info-item">
+            <div class="gc-info-icon">📄</div>
+            <div class="gc-info-content">
+                <h3><?php _e('Certificado Digital', 'gestao-coletiva'); ?></h3>
+                <p><?php _e('Após a verificação, você receberá um certificado digital de doação com QR Code para autenticidade.', 'gestao-coletiva'); ?></p>
+            </div>
+        </div>
+        
+        <div class="gc-info-item">
+            <div class="gc-info-icon">💡</div>
+            <div class="gc-info-content">
+                <h3><?php _e('Sistema Colaborativo', 'gestao-coletiva'); ?></h3>
+                <p><?php _e('A comunidade pode contestar e verificar todos os lançamentos, garantindo a veracidade das informações.', 'gestao-coletiva'); ?></p>
+            </div>
+        </div>
+    </div>
     
     <!-- Apoiadores recentes -->
     <?php if (!empty($doacoes_recentes)): ?>
@@ -501,7 +510,8 @@ $doacoes_recentes = GC_Lancamento::listar([
 
 .gc-valor-sugerido:hover,
 .gc-valor-custom:hover,
-.gc-valor-sugerido.selected {
+.gc-valor-sugerido.selected,
+.gc-valor-custom.selected {
     border-color: #0073aa;
     background: #f0f8ff;
     color: #0073aa;
@@ -538,9 +548,53 @@ $doacoes_recentes = GC_Lancamento::listar([
     border-color: #0073aa;
 }
 
-.gc-input-valor {
+/* Mais específicas que as do tema, que estreita os campos de número e clareia os botões */
+.gc-projeto-doar-container .gc-input,
+.gc-projeto-doar-container .gc-textarea {
+    width: 100%;
+    max-width: 100%;
+}
+
+.gc-projeto-doar-container .gc-input-valor {
+    max-width: 260px;
     font-size: 1.2em;
     font-weight: bold;
+}
+
+.gc-form-group .gc-help-text {
+    display: block;
+    margin-top: 6px;
+}
+
+.gc-form-doacao button.gc-button-success,
+.gc-form-doacao button.gc-button-success:hover,
+.gc-form-doacao button.gc-button-success:focus {
+    background: #1e7e34;
+    color: #fff;
+    border: 0;
+    border-radius: 8px;
+    opacity: 1;
+    cursor: pointer;
+}
+
+.gc-form-doacao button.gc-button-success:hover {
+    background: #155d27;
+}
+
+.gc-form-doacao button.gc-button-success:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.gc-doacao-registrada {
+    padding: 20px;
+    border-radius: 8px;
+    background: #e8f5e9;
+    text-align: center;
+}
+
+.gc-doacao-registrada a {
+    text-decoration: underline;
 }
 
 .gc-checkbox-group {
@@ -791,6 +845,21 @@ function gcMostrarValorPix(valor) {
     }
 }
 
+// Trocar o formulário pela confirmação, sem tirar a chave PIX da tela
+function gcMostrarDoacaoRegistrada(numero) {
+    const aviso = document.getElementById('gcDoacaoRegistrada');
+    const link = document.getElementById('gcAcompanharDoacao');
+    
+    document.getElementById('gcTituloDoacao').textContent = '✅ ' + <?php echo wp_json_encode(__('Doação registrada', 'gestao-coletiva')); ?>;
+    document.getElementById('gcNumeroDoacao').textContent = numero;
+    link.href += (link.href.includes('?') ? '&' : '?') + 'numero=' + encodeURIComponent(numero);
+    document.querySelector('.gc-valores-sugeridos').style.display = 'none';
+    document.getElementById('gcFormDoacao').style.display = 'none';
+    aviso.style.display = 'block';
+    aviso.focus({ preventScroll: true });
+    aviso.scrollIntoView({ block: 'center' });
+}
+
 function gcMarcarBotaoValor(botao) {
     document.querySelectorAll('.gc-valor-sugerido, .gc-valor-custom').forEach(btn => btn.classList.remove('selected'));
     botao.classList.add('selected');
@@ -855,10 +924,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    alert('✅ Doação registrada com sucesso! Número: ' + data.data.numero_unico);
-                    
-                    // Redirecionar para página de confirmação
-                    window.location.href = '<?php echo home_url('/projeto/' . $projeto->slug . '/lancamentos/'); ?>?numero=' + data.data.numero_unico;
+                    gcMostrarDoacaoRegistrada(data.data.numero_unico);
                 } else {
                     alert('❌ Erro: ' + data.data);
                 }

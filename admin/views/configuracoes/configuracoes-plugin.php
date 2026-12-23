@@ -425,6 +425,20 @@ $configuracoes = array(
     </div>
     
     <table class="form-table">
+        <?php $repetidos = count(GC_Database::ids_repetidos()); ?>
+        <?php if ($repetidos): ?>
+        <tr>
+            <th scope="row"><?php _e('Lançamentos Repetidos', 'gestao-coletiva'); ?></th>
+            <td>
+                <button type="button" id="btn-limpar-repetidos" class="button button-secondary">
+                    <?php printf(esc_html__('Apagar %d lançamentos repetidos', 'gestao-coletiva'), $repetidos); ?>
+                </button>
+                <p class="description">
+                    <?php _e('Cópias da mesma ocorrência de lançamentos recorrentes, criadas por versões anteriores. Todas expiradas: o saldo não muda. Fica uma de cada, e as apagadas são guardadas antes em uma tabela do banco de dados.', 'gestao-coletiva'); ?>
+                </p>
+            </td>
+        </tr>
+        <?php endif; ?>
         <tr>
             <th scope="row"><?php _e('Limpar Lançamentos por Período', 'gestao-coletiva'); ?></th>
             <td>

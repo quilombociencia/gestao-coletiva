@@ -38,6 +38,7 @@ class GC_Admin {
         add_action('wp_ajax_gc_gerar_relatorio_previsao', array($this, 'ajax_gerar_relatorio_previsao'));
         add_action('wp_ajax_gc_processar_vencimentos_manual', array($this, 'ajax_processar_vencimentos_manual'));
         add_action('wp_ajax_gc_limpar_periodo', array($this, 'ajax_limpar_periodo'));
+        add_action('wp_ajax_gc_limpar_repetidos', array($this, 'ajax_limpar_repetidos'));
         add_action('wp_ajax_gc_limpar_tudo', array($this, 'ajax_limpar_tudo'));
         add_action('wp_ajax_gc_finalizar_disputa', array($this, 'ajax_finalizar_disputa'));
         add_action('wp_ajax_gc_registrar_resultado', array($this, 'ajax_registrar_resultado'));
@@ -1038,6 +1039,17 @@ class GC_Admin {
         if ($lancamentos_processados > 0 || $recorrencias_criadas > 0 || $contestacoes_processadas > 0) {
             error_log("Gestão Coletiva: Processados {$lancamentos_processados} lançamentos, {$recorrencias_criadas} recorrências criadas e {$contestacoes_processadas} contestações vencidas.");
         }
+    }
+    
+    public function ajax_limpar_repetidos() {
+        check_ajax_referer('gc_nonce', 'nonce');
+        
+        $resultado = GC_Database::limpar_repetidos();
+        if (is_wp_error($resultado)) {
+            wp_send_json_error($resultado->get_error_message());
+        }
+        
+        wp_send_json_success(sprintf(__('%d lançamentos repetidos apagados. Uma cópia deles ficou guardada no banco de dados.', 'gestao-coletiva'), $resultado));
     }
     
     public function ajax_limpar_periodo() {

@@ -10,6 +10,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Adicionado
+- Configurações: botão para apagar cópias de lançamentos recorrentes criadas por versões anteriores, guardando-as antes
 - Permissões por fundo (`GC_Permissao`): ver, lançar receita, lançar despesa, efetivar e administrar são decididos para cada fundo. Com o Quilombo Lab ativo valem os papéis do projeto; sem ele, a lista de membros do fundo
 - Qualquer pessoa contribui com um fundo ativo, mesmo sem conta, até o limite para doações anônimas. Acima dele é preciso ter cadastro no site
 - O limite para doações anônimas pode ser único para todos os projetos ou definido por projeto, conforme a opção nas configurações. Sem valor vale R$ 100; zero exige cadastro para qualquer valor. A configuração de cada projeto mostra o limite em vigor e de onde ele vem

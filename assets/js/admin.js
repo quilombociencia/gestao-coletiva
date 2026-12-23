@@ -1073,6 +1073,27 @@ jQuery(document).ready(function($) {
     });
     
     
+    // Apagar cópias de lançamentos recorrentes
+    $('#btn-limpar-repetidos').on('click', function() {
+        var button = $(this);
+        if (!confirm('Apagar os lançamentos repetidos? Uma cópia deles será guardada antes.')) {
+            return;
+        }
+        
+        button.prop('disabled', true);
+        $.post(ajaxurl, {action: 'gc_limpar_repetidos', nonce: gc_ajax.nonce}).done(function(response) {
+            alert(response.success ? response.data : 'Erro: ' + response.data);
+            if (response.success) {
+                location.reload();
+            } else {
+                button.prop('disabled', false);
+            }
+        }).fail(function() {
+            alert('Erro ao processar solicitação');
+            button.prop('disabled', false);
+        });
+    });
+    
     // Limpar dados por período
     $('#btn-limpar-periodo').on('click', function() {
         var button = $(this);

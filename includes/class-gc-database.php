@@ -441,6 +441,63 @@ class GC_Database {
         }
     }
     
+    /**
+     * Cópias da mesma ocorrência de uma recorrência, criadas por versões anteriores.
+     * Só entram as expiradas, sem contestação nem edição; de cada ocorrência sempre fica uma.
+     */
+    public static function ids_repetidos() {
+        global $wpdb;
+        
+        $l = $wpdb->prefix . 'gc_lancamentos';
+        return array_map('intval', $wpdb->get_col(
+            "SELECT DISTINCT copia.id FROM $l copia
+             JOIN $l fica ON fica.lancamento_pai_id = copia.lancamento_pai_id AND fica.data_criacao = copia.data_criacao
+                 AND fica.projeto_id = copia.projeto_id AND fica.tipo = copia.tipo AND fica.valor = copia.valor
+                 AND fica.descricao_curta = copia.descricao_curta AND fica.autor_id = copia.autor_id
+                 AND (fica.id < copia.id OR fica.estado <> 'expirado') AND fica.id <> copia.id
+             WHERE copia.estado = 'expirado' AND copia.lancamento_pai_id IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM {$wpdb->prefix}gc_contestacoes c WHERE c.lancamento_id = copia.id)
+                 AND NOT EXISTS (SELECT 1 FROM {$wpdb->prefix}gc_historico_edicoes h WHERE h.lancamento_id = copia.id)
+             ORDER BY copia.id"
+        ));
+    }
+    
+    /**
+     * Apagar as cópias, guardando-as antes na tabela gc_lancamentos_repetidos. Devolve quantas saíram.
+     */
+    public static function limpar_repetidos() {
+        global $wpdb;
+        
+        if (!current_user_can('manage_options')) {
+            return new WP_Error('permission_denied', __('Permissão negada', 'gestao-coletiva'));
+        }
+        
+        $ids = self::ids_repetidos();
+        if (!$ids) {
+            return 0;
+        }
+        
+        $l = $wpdb->prefix . 'gc_lancamentos';
+        $guardados = $wpdb->prefix . 'gc_lancamentos_repetidos';
+        $lista = implode(',', $ids);
+        
+        // Fora da transação: criar tabela a encerraria
+        $wpdb->query("CREATE TABLE IF NOT EXISTS $guardados LIKE $l");
+        
+        $wpdb->query('START TRANSACTION');
+        $copiados = $wpdb->query("INSERT INTO $guardados SELECT * FROM $l WHERE id IN ($lista)");
+        $apagados = $copiados === count($ids) ? $wpdb->query("DELETE FROM $l WHERE id IN ($lista)") : false;
+        
+        if ($apagados !== count($ids)) {
+            $erro = $wpdb->last_error;
+            $wpdb->query('ROLLBACK');
+            return new WP_Error('db_error', __('Nada foi apagado: não foi possível guardar as cópias antes.', 'gestao-coletiva') . ' ' . $erro);
+        }
+        
+        $wpdb->query('COMMIT');
+        return $apagados;
+    }
+    
     public static function limpar_todos_dados() {
         global $wpdb;
         
@@ -456,6 +513,7 @@ class GC_Database {
             $wpdb->prefix . 'gc_configuracoes'
         );
         
+        $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}gc_lancamentos_repetidos");
         $wpdb->query('START TRANSACTION');
         
         try {
@@ -491,6 +549,7 @@ class GC_Database {
         global $wpdb;
         
         $tables = array(
+            $wpdb->prefix . 'gc_lancamentos_repetidos',
             $wpdb->prefix . 'gc_contestacoes',
             $wpdb->prefix . 'gc_lancamentos', 
             $wpdb->prefix . 'gc_relatorios',

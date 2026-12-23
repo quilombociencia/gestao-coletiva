@@ -7,7 +7,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
-## [Não lançado]
+## [2.0.2] - 2026-12-23
 
 ### Adicionado
 - `cabecalho="nao"` nos shortcodes de um projeto, para usá-los em páginas que já apresentam o projeto

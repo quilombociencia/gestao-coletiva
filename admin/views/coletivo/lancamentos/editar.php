@@ -121,6 +121,7 @@ $tem_serie = GC_Lancamento::tem_serie($lancamento);
                         <option value="trimestral" <?php selected($lancamento->recorrencia, 'trimestral'); ?>><?php _e('Trimestral', 'gestao-coletiva'); ?></option>
                         <option value="anual" <?php selected($lancamento->recorrencia, 'anual'); ?>><?php _e('Anual', 'gestao-coletiva'); ?></option>
                     </select>
+                    <?php if (!$tem_serie && (int) $lancamento->autor_id === get_current_user_id()) { GC_Compromisso::campo_aceite(); } ?>
                     <?php if ($tem_serie): ?>
                         <p class="description">
                             <?php _e('A série já começou. Para mudar a recorrência, cancele a atual e crie outro lançamento.', 'gestao-coletiva'); ?>
@@ -195,6 +196,13 @@ $tem_serie = GC_Lancamento::tem_serie($lancamento);
 
 <script type="text/javascript">
 jQuery(document).ready(function($) {
+    // O compromisso só aparece quando a contribuição passa a ser recorrente
+    $('#tipo, #recorrencia').on('change', function() {
+        var frequencia = $('#recorrencia').val();
+        var novo = $('#tipo').val() === 'receita' && frequencia !== 'unica' && frequencia !== '<?php echo esc_js($lancamento->recorrencia); ?>';
+        $('.gc-compromisso').toggle(novo).find('input').prop('disabled', !novo);
+    });
+    
     // Submissão do formulário
     $('#gc-form-editar-lancamento').on('submit', function(e) {
         e.preventDefault();

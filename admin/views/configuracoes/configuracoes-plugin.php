@@ -252,6 +252,46 @@ $configuracoes = array(
             </tr>
         </table>
         
+        <h2><?php _e('Contribuições Recorrentes', 'gestao-coletiva'); ?></h2>
+        <p class="description">
+            <?php _e('A contribuição recorrente é um compromisso: entra na previsão do projeto e só conta como recebida depois de confirmada. Quem a assume concorda em receber lembretes por e-mail.', 'gestao-coletiva'); ?>
+        </p>
+        
+        <table class="form-table">
+            <tr>
+                <th scope="row"><label for="lembrete_dias"><?php _e('Quando enviar os lembretes', 'gestao-coletiva'); ?></label></th>
+                <td>
+                    <input type="text" name="lembrete_dias" id="lembrete_dias" class="small-text" style="width: 10em;" value="<?php echo esc_attr(GC_Compromisso::config('lembrete_dias')); ?>">
+                    <p class="description"><?php printf(esc_html__('Dias antes do vencimento, de 0 a %d, separados por vírgula. "3, 0" envia três dias antes e no dia. Vazio desliga os lembretes e o pedido de concordância.', 'gestao-coletiva'), GC_Compromisso::DIAS_MAXIMO); ?></p>
+                </td>
+            </tr>
+            <tr>
+                <th scope="row"><label for="instrucao_recorrencia_banco"><?php _e('Pedido para programar no banco', 'gestao-coletiva'); ?></label></th>
+                <td>
+                    <textarea name="instrucao_recorrencia_banco" id="instrucao_recorrencia_banco" rows="3" class="large-text"><?php echo esc_textarea(GC_Compromisso::config('instrucao_recorrencia_banco')); ?></textarea>
+                    <p class="description"><?php _e('Aparece ao escolher uma frequência, junto da chave PIX e nos e-mails. Vazio não mostra nada.', 'gestao-coletiva'); ?></p>
+                </td>
+            </tr>
+            <tr>
+                <th scope="row"><label for="texto_aceite_lembrete"><?php _e('Texto da concordância', 'gestao-coletiva'); ?></label></th>
+                <td>
+                    <textarea name="texto_aceite_lembrete" id="texto_aceite_lembrete" rows="2" class="large-text"><?php echo esc_textarea(GC_Compromisso::config('texto_aceite_lembrete')); ?></textarea>
+                    <p class="description"><?php _e('A pessoa precisa marcar para assumir a contribuição recorrente. Vazio volta ao texto padrão.', 'gestao-coletiva'); ?></p>
+                </td>
+            </tr>
+            <tr>
+                <th scope="row"><label for="lembrete_assunto"><?php _e('Assunto do lembrete', 'gestao-coletiva'); ?></label></th>
+                <td><input type="text" name="lembrete_assunto" id="lembrete_assunto" class="large-text" value="<?php echo esc_attr(GC_Compromisso::config('lembrete_assunto')); ?>"></td>
+            </tr>
+            <tr>
+                <th scope="row"><label for="lembrete_texto"><?php _e('Texto do lembrete', 'gestao-coletiva'); ?></label></th>
+                <td>
+                    <textarea name="lembrete_texto" id="lembrete_texto" rows="14" class="large-text"><?php echo esc_textarea(GC_Compromisso::config('lembrete_texto')); ?></textarea>
+                    <p class="description"><?php _e('O site preenche: {nome}, {projeto}, {valor}, {data}, {frequencia}, {numero}, {chave_pix}, {beneficiario}, {instrucao} e {link}. A linha de um dado que não existe é retirada. Vazio volta ao texto padrão.', 'gestao-coletiva'); ?></p>
+                </td>
+            </tr>
+        </table>
+        
         <h2><?php _e('🏛️ Configurações do Coletivo', 'gestao-coletiva'); ?></h2>
         <p class="description">
             <?php _e('Configurações do coletivo principal da plataforma. Essas configurações podem ser herdadas ou sobrescritas por trilhas/projetos específicos.', 'gestao-coletiva'); ?>

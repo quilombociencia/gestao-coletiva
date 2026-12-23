@@ -125,19 +125,7 @@ $saldo_atual = GC_Lancamento::calcular_saldo_periodo('2000-01-01', current_time(
                 </div>
                 <div class="gc-stat">
                     <span class="gc-stat-numero"><?php 
-                        $recorrentes_ativas = GC_Lancamento::listar(array(
-                            'recorrencia_ativa' => 1,
-                            'tipo' => 'receita',
-                            'projeto_id' => $projeto_id
-                        ));
-                        // Filtrar apenas doações recorrentes ativas (não pontuais)
-                        $count = 0;
-                        foreach ($recorrentes_ativas as $lancamento) {
-                            if ($lancamento->recorrencia !== 'unica' && $lancamento->recorrencia_ativa == 1) {
-                                $count++;
-                            }
-                        }
-                        echo $count;
+                        echo GC_Compromisso::contar_ativos($projeto_id);
                     ?></span>
                     <span class="gc-stat-label"><?php _e('Doações Recorrentes', 'gestao-coletiva'); ?></span>
                 </div>

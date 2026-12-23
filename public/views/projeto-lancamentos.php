@@ -175,6 +175,26 @@ if (!empty($numero_busca)) {
                                 </button>
                             <?php endif; ?>
                             
+                            <?php if ($lancamento_detalhado->tipo === 'receita' && $lancamento_detalhado->recorrencia !== 'unica' && $lancamento_detalhado->recorrencia_ativa): ?>
+                                <?php if (!is_user_logged_in()): ?>
+                                    <p><?php _e('Este é um compromisso recorrente. Para cancelar, quem o assumiu precisa', 'gestao-coletiva'); ?>
+                                        <a href="<?php echo esc_url(wp_login_url(add_query_arg('numero', $lancamento_detalhado->numero_unico, home_url('/projeto/' . $projeto->slug . '/lancamentos/')))); ?>"><?php _e('entrar na conta', 'gestao-coletiva'); ?></a>.</p>
+                                <?php elseif (GC_Lancamento::eh_autor_ou_administra($lancamento_detalhado)): ?>
+                                    <?php $origem = GC_Compromisso::origem($lancamento_detalhado); ?>
+                                    <p><?php printf(esc_html__('Compromisso recorrente (%1$s). Próxima contribuição prevista para %2$s.', 'gestao-coletiva'), esc_html($lancamento_detalhado->recorrencia), esc_html(mysql2date('d/m/Y', $lancamento_detalhado->data_proxima_recorrencia))); ?></p>
+                                    <?php if ($origem && empty($origem->lembretes_aceitos_em) && (int) $origem->autor_id === get_current_user_id() && GC_Compromisso::dias()): ?>
+                                    <button type="button" data-id="<?php echo $lancamento_detalhado->id; ?>"
+                                            class="gc-button gc-button-secondary gc-aceitar-lembretes">
+                                        <?php _e('Aceitar lembretes por e-mail', 'gestao-coletiva'); ?>
+                                    </button>
+                                    <?php endif; ?>
+                                    <button type="button" data-id="<?php echo $lancamento_detalhado->id; ?>"
+                                            class="gc-button gc-button-secondary gc-cancelar-recorrencia">
+                                        <?php _e('Cancelar Recorrência', 'gestao-coletiva'); ?>
+                                    </button>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                            
                             <?php if ($realizado && is_user_logged_in()): ?>
                                 <button type="button" data-id="<?php echo $lancamento_detalhado->id; ?>"
                                         class="gc-button gc-button-warning gc-abrir-contestacao">

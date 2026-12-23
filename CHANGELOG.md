@@ -7,6 +7,21 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.1.0] - 2026-12-23
+
+### Adicionado
+- A contribuição recorrente é apresentada como compromisso com o projeto: entra na previsão e só conta como recebida depois de confirmada
+- Quem assume uma contribuição recorrente precisa concordar em receber lembretes por e-mail; recebe a confirmação do compromisso e os lembretes antes do vencimento, enviados com os recursos do próprio WordPress
+- Pedido para programar o Pix agendado recorrente no aplicativo do banco, na página de doação e nos e-mails
+- Configurações Plugin > Contribuições Recorrentes: dias dos lembretes, pedido sobre o banco, texto da concordância, assunto e texto do lembrete
+- Página de lançamentos do projeto: próxima data, cancelamento do compromisso e aceite dos lembretes por quem já contribuía
+
+### Alterado
+- Depois do registro, a página de doação avisa que falta fazer o PIX
+
+### Corrigido
+- "Doações Recorrentes" no painel público contava cada mês como uma doação nova
+
 ## [2.0.4] - 2026-12-23
 
 ### Alterado

@@ -127,9 +127,9 @@ $total_arrecadado = array_sum(array_column($resumos, 'total_receitas'));
                         </span>
                     </div>
                     
-                    <?php if ($projeto->descricao): ?>
+                    <?php $descricao = GC_Projeto::descricao_em_texto($projeto); if ($descricao): ?>
                     <div class="gc-card-descricao">
-                        <p><?php echo wp_trim_words(esc_html($projeto->descricao), 25, '...'); ?></p>
+                        <p><?php echo esc_html(wp_trim_words($descricao, 25, '...')); ?></p>
                     </div>
                     <?php endif; ?>
                     
@@ -207,6 +207,11 @@ $total_arrecadado = array_sum(array_column($resumos, 'total_receitas'));
 
 .gc-stats-hero {
     margin-bottom: 40px;
+}
+
+.gc-painel-stats .gc-painel-title,
+.gc-painel-stats .gc-stat-label {
+    color: inherit;
 }
 
 .gc-painel-title {

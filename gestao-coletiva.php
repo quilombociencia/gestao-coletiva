@@ -3,7 +3,7 @@
  * Plugin Name: Gestão Coletiva
  * Plugin URI: https://github.com/quilombociencia/gestao-coletiva
  * Description: Plugin para gestão coletiva de recursos do projeto, permite a arrecadação, gestão e prestação de contas em tempo real. Desenvolvido com auxílio de IA Claude (Anthropic) como ferramenta de desenvolvimento.
- * Version: 2.0.3
+ * Version: 2.0.4
  * Author: Quilombo Ciência
  * License: GPL/GNU 3.0
  * Text Domain: gestao-coletiva
@@ -18,7 +18,7 @@ if (!defined('ABSPATH')) {
 // Define constants
 define('GC_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('GC_PLUGIN_PATH', plugin_dir_path(__FILE__));
-define('GC_VERSION', '2.0.3'); // manter igual a Version no cabeçalho
+define('GC_VERSION', '2.0.4'); // manter igual a Version no cabeçalho
 
 // Main plugin class
 class GestaoColetiva {
@@ -611,11 +611,8 @@ class GestaoColetiva {
                 break;
                 
             case 'verificar_certificado':
-                add_filter('document_title_parts', function($title_parts) {
-                    $title_parts['title'] = __('Verificar Certificado', 'gestao-coletiva');
-                    return $title_parts;
-                });
-                $this->render_project_template('verificar-certificado');
+                $titulo = __('Verificar Certificado', 'gestao-coletiva');
+                $this->render_project_template('verificar-certificado', $titulo);
                 break;
         }
     }
@@ -624,14 +621,10 @@ class GestaoColetiva {
      * Renderizar página de lista de projetos
      */
     private function render_projetos_lista_page() {
-        // Definir título da página
-        add_filter('document_title_parts', function($title_parts) {
-            $title_parts['title'] = __('Projetos', 'gestao-coletiva');
-            return $title_parts;
-        });
+        $titulo = __('Projetos', 'gestao-coletiva');
         
         // Renderizar template
-        $this->render_project_template('projetos-lista', [
+        $this->render_project_template('projetos-lista', $titulo, [
             'projetos' => GC_Projeto::get_all(['visibilidade' => 'publico']),
             'page_title' => __('Todos os Projetos', 'gestao-coletiva')
         ]);
@@ -649,14 +642,10 @@ class GestaoColetiva {
             return;
         }
         
-        // Definir título da página
-        add_filter('document_title_parts', function($title_parts) use ($projeto) {
-            $title_parts['title'] = $projeto->nome;
-            return $title_parts;
-        });
+        $titulo = $projeto->nome;
         
         // Renderizar template
-        $this->render_project_template('projeto-painel', [
+        $this->render_project_template('projeto-painel', $titulo, [
             'projeto' => $projeto,
             'resumo' => GC_Projeto::get_financial_summary($projeto->id)
         ]);
@@ -674,12 +663,9 @@ class GestaoColetiva {
             return;
         }
         
-        add_filter('document_title_parts', function($title_parts) use ($projeto) {
-            $title_parts['title'] = $projeto->nome . ' - ' . __('Livro-Caixa', 'gestao-coletiva');
-            return $title_parts;
-        });
+        $titulo = $projeto->nome . ' - ' . __('Livro-Caixa', 'gestao-coletiva');
         
-        $this->render_project_template('projeto-livro-caixa', [
+        $this->render_project_template('projeto-livro-caixa', $titulo, [
             'projeto' => $projeto
         ]);
     }
@@ -696,12 +682,9 @@ class GestaoColetiva {
             return;
         }
         
-        add_filter('document_title_parts', function($title_parts) use ($projeto) {
-            $title_parts['title'] = $projeto->nome . ' - ' . __('Lançamentos', 'gestao-coletiva');
-            return $title_parts;
-        });
+        $titulo = $projeto->nome . ' - ' . __('Lançamentos', 'gestao-coletiva');
         
-        $this->render_project_template('projeto-lancamentos', [
+        $this->render_project_template('projeto-lancamentos', $titulo, [
             'projeto' => $projeto
         ]);
     }
@@ -718,12 +701,9 @@ class GestaoColetiva {
             return;
         }
         
-        add_filter('document_title_parts', function($title_parts) use ($projeto) {
-            $title_parts['title'] = __('Doar para', 'gestao-coletiva') . ' ' . $projeto->nome;
-            return $title_parts;
-        });
+        $titulo = __('Doar para', 'gestao-coletiva') . ' ' . $projeto->nome;
         
-        $this->render_project_template('projeto-doar', [
+        $this->render_project_template('projeto-doar', $titulo, [
             'projeto' => $projeto
         ]);
     }
@@ -731,15 +711,16 @@ class GestaoColetiva {
     /**
      * Renderizar template de projeto com layout do tema
      */
-    private function render_project_template($template_name, $vars = []) {
+    private function render_project_template($template_name, $titulo, $vars = []) {
         // Extrair variáveis para o escopo do template
         extract($vars);
         
-        // Definir que estamos numa página especial
-        global $wp_query;
-        $wp_query->is_404 = false;
-        $wp_query->is_singular = true;
-        $wp_query->is_page = true;
+        $this->preparar_pagina_propria($titulo);
+        
+        // O OceanWP repetiria o título; só esta página não tem um próprio
+        if ($template_name !== 'verificar-certificado') {
+            add_filter('ocean_display_page_header', '__return_false');
+        }
         
         // Obter header do tema
         get_header();
@@ -767,6 +748,54 @@ class GestaoColetiva {
         get_footer();
         
         exit;
+    }
+    
+    /**
+     * Apresentar o endereço ao tema como uma página própria. Sem isso, a consulta
+     * principal traz os posts do blog, e o tema usa título, autoria e endereço
+     * oficial do mais recente
+     */
+    private function preparar_pagina_propria($titulo) {
+        global $wp, $wp_query, $post;
+        
+        $endereco = home_url(user_trailingslashit('/' . $wp->request));
+        $post = new WP_Post((object) [
+            'ID' => 0,
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_title' => $titulo,
+            'post_date' => current_time('mysql'),
+            'post_date_gmt' => current_time('mysql', true),
+            'comment_status' => 'closed',
+            'ping_status' => 'closed',
+            'filter' => 'raw'
+        ]);
+        
+        $wp_query->init_query_flags();
+        $wp_query->is_page = true;
+        $wp_query->is_singular = true;
+        $wp_query->posts = [$post];
+        $wp_query->post = $post;
+        $wp_query->post_count = 1;
+        $wp_query->found_posts = 1;
+        $wp_query->max_num_pages = 1;
+        $wp_query->queried_object = $post;
+        $wp_query->queried_object_id = 0;
+        
+        add_filter('document_title_parts', function($partes) use ($titulo) {
+            $partes['title'] = $titulo;
+            unset($partes['page']);
+            return $partes;
+        });
+        
+        // Estes dependem de um post gravado no banco
+        remove_action('wp_head', 'rel_canonical');
+        remove_action('wp_head', 'wp_oembed_add_discovery_links');
+        remove_action('admin_bar_menu', 'wp_admin_bar_edit_menu', 80);
+        
+        add_action('wp_head', function() use ($endereco) {
+            echo '<link rel="canonical" href="' . esc_url($endereco) . '" />' . "\n";
+        });
     }
     
     /**
@@ -814,7 +843,6 @@ class GestaoColetiva {
         
         .gc-project-page-container h1 {
             margin-bottom: 20px;
-            color: #333;
         }
         
         .gc-project-page-container p {

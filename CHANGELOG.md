@@ -7,6 +7,18 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.0.4] - 2026-12-23
+
+### Alterado
+- Página de doação: o formulário vem antes dos quadros explicativos
+- Depois de registrar a doação, a pessoa continua na página, com o número do lançamento, a chave PIX e o valor à vista
+- Quem não entrou na conta só vê os valores sugeridos que cabem no limite para doações anônimas
+
+### Corrigido
+- Páginas de projetos e de certificados mostravam no topo o cabeçalho do artigo mais recente do blog, em temas como o OceanWP, e informavam aos buscadores o endereço dele
+- A descrição que vem do Moodle aparecia com os códigos de formatação
+- Títulos escuros sobre fundo colorido, campo de valor estreito e botão de doação com aparência de desativado
+
 ## [2.0.3] - 2026-12-23
 
 ### Corrigido

@@ -52,9 +52,9 @@ $lancamentos_recentes = GC_Lancamento::listar([
                 </span>
             </div>
             
-            <?php if ($projeto->descricao): ?>
+            <?php $descricao = GC_Projeto::descricao_em_texto($projeto); if ($descricao): ?>
             <div class="gc-projeto-descricao">
-                <p><?php echo wp_kses_post(nl2br($projeto->descricao)); ?></p>
+                <p><?php echo nl2br(esc_html($descricao)); ?></p>
             </div>
             <?php endif; ?>
         </div>
@@ -238,6 +238,10 @@ $lancamentos_recentes = GC_Lancamento::listar([
     border-radius: 12px;
     margin-bottom: 30px;
     text-align: center;
+}
+
+.gc-projeto-header .gc-projeto-titulo {
+    color: inherit;
 }
 
 .gc-projeto-titulo {

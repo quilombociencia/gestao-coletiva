@@ -1040,6 +1040,18 @@ jQuery(document).ready(function($) {
         });
     });
     
+    // Aceitar os lembretes de um compromisso anterior a eles
+    $(document).on('click', '.gc-aceitar-lembretes', function() {
+        var button = $(this).prop('disabled', true);
+        $.post(gc_ajax.ajax_url, { action: 'gc_aceitar_lembretes', id: button.data('id'), nonce: gc_ajax.nonce }, function(response) {
+            alert(response.success ? response.data : 'Erro: ' + response.data);
+            response.success ? location.reload() : button.prop('disabled', false);
+        }).fail(function() {
+            alert('Erro de conexão. Tente novamente.');
+            button.prop('disabled', false);
+        });
+    });
+    
     // Cancelar recorrência
     $(document).on('click', '.gc-cancelar-recorrencia', function() {
         var button = $(this);

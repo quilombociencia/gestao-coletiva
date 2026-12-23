@@ -87,6 +87,7 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
                         <option value="trimestral"><?php _e('Trimestral', 'gestao-coletiva'); ?></option>
                         <option value="anual"><?php _e('Anual', 'gestao-coletiva'); ?></option>
                     </select>
+                    <?php GC_Compromisso::campo_aceite(); ?>
                 </td>
             </tr>
             
@@ -207,6 +208,13 @@ jQuery(document).ready(function($) {
             }
         });
     }
+    
+    // O compromisso só aparece na contribuição recorrente
+    $('#tipo, #recorrencia').on('change', function() {
+        var recorrente = $('#tipo').val() === 'receita' && $('#recorrencia').val() !== 'unica';
+        $('.gc-compromisso').toggle(recorrente).find('input').prop('disabled', !recorrente);
+    });
+    $('#recorrencia').trigger('change');
     
     // Submissão do formulário
     $('#gc-form-lancamento').on('submit', function(e) {

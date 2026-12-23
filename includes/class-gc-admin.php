@@ -44,6 +44,7 @@ class GC_Admin {
         add_action('wp_ajax_gc_registrar_resultado', array($this, 'ajax_registrar_resultado'));
         add_action('wp_ajax_gc_ver_contestacao', array($this, 'ajax_ver_contestacao'));
         add_action('wp_ajax_gc_cancelar_recorrencia', array($this, 'ajax_cancelar_recorrencia'));
+        add_action('wp_ajax_gc_aceitar_lembretes', array($this, 'ajax_aceitar_lembretes'));
         add_action('wp_ajax_gc_obter_tipo_lancamento', array($this, 'ajax_obter_tipo_lancamento'));
         add_action('wp_ajax_nopriv_gc_obter_tipo_lancamento', array($this, 'ajax_obter_tipo_lancamento'));
         add_action('wp_ajax_gc_listar_contestacoes_lancamento', array($this, 'ajax_listar_contestacoes_lancamento'));
@@ -236,7 +237,8 @@ class GC_Admin {
             'valor' => floatval($_POST['valor']),
             'recorrencia' => isset($_POST['recorrencia']) ? sanitize_text_field(wp_unslash($_POST['recorrencia'])) : 'unica',
             'projeto_id' => GC_Permissao::fundo_do_pedido($_POST),
-            'doacao_anonima' => !empty($_POST['doacao_anonima'])
+            'doacao_anonima' => !empty($_POST['doacao_anonima']),
+            'aceita_lembretes' => !empty($_POST['aceita_lembretes'])
         );
         
         // Antes de receber qualquer arquivo
@@ -362,7 +364,8 @@ class GC_Admin {
             'descricao_curta' => sanitize_text_field(wp_unslash($_POST['descricao_curta'])),
             'descricao_detalhada' => sanitize_textarea_field(wp_unslash($_POST['descricao_detalhada'])),
             'valor' => floatval($_POST['valor']),
-            'recorrencia' => isset($_POST['recorrencia']) ? sanitize_text_field(wp_unslash($_POST['recorrencia'])) : $lancamento->recorrencia
+            'recorrencia' => isset($_POST['recorrencia']) ? sanitize_text_field(wp_unslash($_POST['recorrencia'])) : $lancamento->recorrencia,
+            'aceita_lembretes' => !empty($_POST['aceita_lembretes'])
         );
         
         // Para receitas, verificar opção de doação anônima
@@ -666,10 +669,25 @@ class GC_Admin {
             'valor_maximo_doacao_anonima',
             'texto_agradecimento_certificado',
             'chave_pix',
-            'nome_beneficiario_pix'
+            'nome_beneficiario_pix',
+            'lembrete_dias',
+            'instrucao_recorrencia_banco',
+            'texto_aceite_lembrete',
+            'lembrete_assunto',
+            'lembrete_texto'
         );
+        $textos_longos = array('texto_agradecimento_certificado', 'instrucao_recorrencia_banco', 'texto_aceite_lembrete', 'lembrete_texto');
         
         $dados = wp_unslash($_POST);
+        
+        if (isset($dados['lembrete_dias'])) {
+            $dias = GC_Compromisso::ler_dias($dados['lembrete_dias']);
+            if (is_wp_error($dias)) {
+                wp_send_json_error($dias->get_error_message());
+                return;
+            }
+            $dados['lembrete_dias'] = implode(', ', $dias);
+        }
         
         foreach (array('prazo_efetivacao_horas', 'prazo_resposta_contestacao_horas', 'prazo_analise_resposta_horas', 'prazo_publicacao_disputa_horas', 'prazo_resolucao_disputa_dias', 'limite_contestacoes_por_lancamento') as $campo) {
             $ilimitado = $campo === 'limite_contestacoes_por_lancamento' && isset($dados[$campo]) && $dados[$campo] === '';
@@ -708,7 +726,7 @@ class GC_Admin {
         try {
             foreach ($configuracoes as $config) {
                 if (isset($dados[$config])) {
-                    $valor = $config === 'texto_agradecimento_certificado' ? sanitize_textarea_field($dados[$config]) : sanitize_text_field($dados[$config]);
+                    $valor = in_array($config, $textos_longos, true) ? sanitize_textarea_field($dados[$config]) : sanitize_text_field($dados[$config]);
                     GC_Database::update_setting($config, $valor);
                 }
             }
@@ -1014,12 +1032,14 @@ class GC_Admin {
         $lancamentos_processados = GC_Lancamento::processar_vencimentos();
         $recorrencias_criadas = GC_Lancamento::processar_recorrencias();
         $contestacoes_processadas = GC_Contestacao::processar_vencimentos();
+        $lembretes_enviados = GC_Compromisso::enviar_lembretes();
         
         $message = sprintf(
-            __('Processamento concluído! %d lançamentos processados, %d recorrências criadas e %d contestações processadas.', 'gestao-coletiva'),
+            __('Processamento concluído! %d lançamentos processados, %d recorrências criadas, %d contestações processadas e %d lembretes enviados.', 'gestao-coletiva'),
             $lancamentos_processados,
             $recorrencias_criadas,
-            $contestacoes_processadas
+            $contestacoes_processadas,
+            $lembretes_enviados
         );
         
         wp_send_json_success($message);
@@ -1029,6 +1049,11 @@ class GC_Admin {
         $lancamentos_processados = GC_Lancamento::processar_vencimentos();
         $recorrencias_criadas = GC_Lancamento::processar_recorrencias();
         $contestacoes_processadas = GC_Contestacao::processar_vencimentos();
+        
+        // Lembrete não chega de madrugada
+        if ((int) current_time('G') >= 8) {
+            GC_Compromisso::enviar_lembretes();
+        }
         
         if ($lancamentos_processados > 0 || $recorrencias_criadas > 0 || $contestacoes_processadas > 0) {
             error_log("Gestão Coletiva: Processados {$lancamentos_processados} lançamentos, {$recorrencias_criadas} recorrências criadas e {$contestacoes_processadas} contestações vencidas.");
@@ -1244,6 +1269,17 @@ class GC_Admin {
         );
         
         wp_send_json_success($dados);
+    }
+    
+    public function ajax_aceitar_lembretes() {
+        check_ajax_referer('gc_nonce', 'nonce');
+        
+        $resultado = GC_Compromisso::aceitar(intval($_POST['id'] ?? 0));
+        if (is_wp_error($resultado) || !$resultado) {
+            wp_send_json_error(is_wp_error($resultado) ? $resultado->get_error_message() : __('Erro ao salvar', 'gestao-coletiva'));
+        }
+        
+        wp_send_json_success(__('Lembretes ativados', 'gestao-coletiva'));
     }
     
     public function ajax_cancelar_recorrencia() {

@@ -108,6 +108,12 @@ class GC_Lancamento {
             $data_proxima_recorrencia = self::calcular_proxima_recorrencia(current_time('mysql'), $recorrencia);
         }
         
+        // Assumir um compromisso inclui aceitar os lembretes
+        $precisa_aceite = GC_Compromisso::precisa_aceite($tipo, $recorrencia);
+        if ($precisa_aceite && empty($dados['aceita_lembretes'])) {
+            return self::erro_sem_aceite();
+        }
+        
         // Verificar se deve ser forçadamente público (receita acima do limite ou que excede limite mensal)
         $autor_id = get_current_user_id();
         $valor = floatval($dados['valor']);
@@ -129,6 +135,7 @@ class GC_Lancamento {
             'lancamento_pai_id' => isset($dados['lancamento_pai_id']) ? intval($dados['lancamento_pai_id']) : null,
             'data_proxima_recorrencia' => $data_proxima_recorrencia,
             'recorrencia_ativa' => ($recorrencia !== 'unica') ? 1 : 0,
+            'lembretes_aceitos_em' => $precisa_aceite ? current_time('mysql') : null,
             'estado' => 'previsto',
             'autor_id' => $autor_id,
             'doacao_anonima' => $doacao_anonima ? 1 : 0,
@@ -145,7 +152,16 @@ class GC_Lancamento {
             return new WP_Error('db_error', 'Erro ao criar lançamento');
         }
         
-        return $wpdb->insert_id;
+        $id = $wpdb->insert_id;
+        if ($precisa_aceite) {
+            GC_Compromisso::enviar_confirmacao($id);
+        }
+        
+        return $id;
+    }
+    
+    private static function erro_sem_aceite() {
+        return new WP_Error('reminders_not_accepted', 'Para assumir uma contribuição recorrente, é preciso concordar em receber os lembretes');
     }
     
     public static function obter($id) {
@@ -496,6 +512,15 @@ class GC_Lancamento {
             return new WP_Error('series_exists', 'A recorrência não muda depois que a série começou. Cancele a recorrência e crie outro lançamento.');
         }
         
+        // O compromisso é de quem contribui: outra pessoa não o assume em seu nome
+        $precisa_aceite = $muda_recorrencia && GC_Compromisso::precisa_aceite($dados['tipo'] ?? $lancamento->tipo, $dados['recorrencia']);
+        if ($precisa_aceite && (int) $lancamento->autor_id !== get_current_user_id()) {
+            return new WP_Error('not_the_donor', 'Só quem contribui pode tornar a contribuição recorrente');
+        }
+        if ($precisa_aceite && empty($dados['aceita_lembretes'])) {
+            return self::erro_sem_aceite();
+        }
+        
         // Preparar dados para atualização
         $update_data = array();
         
@@ -526,6 +551,7 @@ class GC_Lancamento {
             }
             $update_data['recorrencia_ativa'] = $proxima ? 1 : 0;
             $update_data['data_proxima_recorrencia'] = $proxima;
+            $update_data['lembretes_aceitos_em'] = $precisa_aceite ? current_time('mysql') : null;
         }
         
         if (isset($dados['doacao_anonima'])) {
@@ -545,6 +571,10 @@ class GC_Lancamento {
         
         if ($result === false) {
             return new WP_Error('db_error', 'Erro ao atualizar lançamento no banco de dados');
+        }
+        
+        if ($precisa_aceite) {
+            GC_Compromisso::enviar_confirmacao($id);
         }
         
         // Só entra no histórico o que foi gravado

@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) {
 class GC_Database {
     
     /** Aumentar quando a estrutura das tabelas mudar */
-    const ESQUEMA = 4;
+    const ESQUEMA = 5;
     
     /**
      * Criar o que faltar nas tabelas de quem já tinha o plugin instalado
@@ -24,6 +24,7 @@ class GC_Database {
         
         $colunas = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_projetos LIKE 'ql_project_id'");
         $efetivacao = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_lancamentos LIKE 'efetivado_por'");
+        $lembretes = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_lancamentos LIKE 'ultimo_lembrete'");
         
         // Restos da sincronização antiga: hoje o Laboratório atualiza os fundos direto
         wp_clear_scheduled_hook('gc_laboratorio_sync');
@@ -40,7 +41,7 @@ class GC_Database {
              AND copia.valor IN ('', geral.valor)"
         );
         
-        if ($colunas && $efetivacao && !self::chave_unica_antiga()) {
+        if ($colunas && $efetivacao && $lembretes && !self::chave_unica_antiga()) {
             update_option('gc_esquema', self::ESQUEMA);
         } else {
             error_log('Gestão Coletiva: estrutura das tabelas incompleta: ' . $wpdb->last_error);
@@ -83,6 +84,8 @@ class GC_Database {
             lancamento_pai_id int(11) NULL COMMENT 'ID do lançamento original para recorrências',
             data_proxima_recorrencia datetime NULL COMMENT 'Data da próxima ocorrência para lançamentos recorrentes',
             recorrencia_ativa boolean DEFAULT TRUE COMMENT 'Se a recorrência ainda está ativa',
+            lembretes_aceitos_em datetime NULL COMMENT 'Quando quem contribui aceitou os lembretes, no primeiro da série',
+            ultimo_lembrete varchar(20) NULL COMMENT 'Vencimento e antecedência do último lembrete enviado',
             estado enum('previsto', 'efetivado', 'cancelado', 'expirado', 'em_contestacao', 'contestado', 'confirmado', 'aceito', 'em_disputa', 'retificado_comunidade', 'contestado_comunidade') DEFAULT 'previsto',
             autor_id int(11) NOT NULL,
             doacao_anonima boolean DEFAULT FALSE COMMENT 'Se a doação deve aparecer como anônima na view pública',

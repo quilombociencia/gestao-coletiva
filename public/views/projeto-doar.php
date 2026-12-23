@@ -112,8 +112,11 @@ $doacoes_recentes = GC_Lancamento::listar([
         <div id="gcDoacaoRegistrada" class="gc-doacao-registrada" role="status" tabindex="-1" style="display: none;">
             <p><?php _e('Número do lançamento:', 'gestao-coletiva'); ?> <strong id="gcNumeroDoacao"></strong></p>
             <p><?php echo !empty($chave_pix)
-                ? esc_html__('Anote o número e faça o PIX com os dados abaixo.', 'gestao-coletiva')
-                : esc_html__('Anote o número para acompanhar a verificação.', 'gestao-coletiva'); ?></p>
+                ? esc_html__('Falta fazer o PIX: use os dados abaixo. Até o pagamento ser confirmado, a contribuição fica como prevista.', 'gestao-coletiva')
+                : esc_html__('Até o pagamento ser confirmado, a contribuição fica como prevista. Anote o número para acompanhar.', 'gestao-coletiva'); ?></p>
+            <?php if (GC_Compromisso::config('instrucao_recorrencia_banco') !== ''): ?>
+            <p class="gc-so-recorrente" style="display: none;"><strong><?php echo nl2br(esc_html(GC_Compromisso::config('instrucao_recorrencia_banco'))); ?></strong></p>
+            <?php endif; ?>
             <a id="gcAcompanharDoacao" class="gc-button gc-button-secondary" href="<?php echo esc_url(home_url('/projeto/' . $projeto->slug . '/lancamentos/')); ?>"><?php _e('Acompanhar esta doação', 'gestao-coletiva'); ?></a>
         </div>
         
@@ -149,7 +152,8 @@ $doacoes_recentes = GC_Lancamento::listar([
                         ? esc_html(sprintf(__('Sem cadastro, até R$ %s. Acima disso:', 'gestao-coletiva'), number_format($limite_sem_identificacao, 2, ',', '.')))
                         : esc_html__('Para contribuir com este projeto é preciso ter cadastro:', 'gestao-coletiva'); ?>
                     <a href="<?php echo esc_url(wp_login_url(home_url('/projeto/' . $projeto->slug . '/doar/'))); ?>"><?php _e('entrar', 'gestao-coletiva'); ?></a><?php if (get_option('users_can_register')): ?>
-                    <?php _e('ou', 'gestao-coletiva'); ?> <a href="<?php echo esc_url(wp_registration_url()); ?>"><?php _e('cadastrar-se', 'gestao-coletiva'); ?></a><?php endif; ?>
+                    <?php _e('ou', 'gestao-coletiva'); ?> <a href="<?php echo esc_url(wp_registration_url()); ?>"><?php _e('cadastrar-se', 'gestao-coletiva'); ?></a><?php endif; ?>.
+                    <?php _e('A contribuição recorrente também precisa de cadastro.', 'gestao-coletiva'); ?>
                 </small>
                 <?php endif; ?>
             </div>
@@ -175,6 +179,7 @@ $doacoes_recentes = GC_Lancamento::listar([
                     <option value="anual"><?php _e('Anual', 'gestao-coletiva'); ?></option>
                 </select>
             </div>
+            <div class="gc-form-group"><?php GC_Compromisso::campo_aceite(); ?></div>
             <?php endif; ?>
             
             <div class="gc-form-group">
@@ -850,7 +855,16 @@ function gcMostrarDoacaoRegistrada(numero) {
     const aviso = document.getElementById('gcDoacaoRegistrada');
     const link = document.getElementById('gcAcompanharDoacao');
     
-    document.getElementById('gcTituloDoacao').textContent = '✅ ' + <?php echo wp_json_encode(__('Doação registrada', 'gestao-coletiva')); ?>;
+    const frequencia = document.getElementById('recorrencia_doacao');
+    const recorrente = !!frequencia && frequencia.value !== 'unica';
+    const instrucao = aviso.querySelector('.gc-so-recorrente');
+    
+    document.getElementById('gcTituloDoacao').textContent = recorrente
+        ? <?php echo wp_json_encode(__('🤝 Compromisso registrado', 'gestao-coletiva')); ?>
+        : <?php echo wp_json_encode(__('📝 Doação registrada', 'gestao-coletiva')); ?>;
+    if (instrucao) {
+        instrucao.style.display = recorrente ? 'block' : 'none';
+    }
     document.getElementById('gcNumeroDoacao').textContent = numero;
     link.href += (link.href.includes('?') ? '&' : '?') + 'numero=' + encodeURIComponent(numero);
     document.querySelector('.gc-valores-sugeridos').style.display = 'none';
@@ -937,6 +951,19 @@ document.addEventListener('DOMContentLoaded', function() {
                 submitBtn.disabled = false;
             });
         });
+    }
+    
+    // O compromisso só aparece na contribuição recorrente
+    const frequencia = document.getElementById('recorrencia_doacao');
+    if (frequencia) {
+        const mostrarCompromisso = function() {
+            const recorrente = frequencia.value !== 'unica';
+            const bloco = document.querySelector('.gc-compromisso');
+            bloco.style.display = recorrente ? 'block' : 'none';
+            bloco.querySelectorAll('input').forEach(campo => campo.disabled = !recorrente);
+        };
+        frequencia.addEventListener('change', mostrarCompromisso);
+        mostrarCompromisso();
     }
     
     // Atualizar valor PIX quando campo muda

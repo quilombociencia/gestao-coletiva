@@ -205,14 +205,14 @@ Sistema de verificação de autenticidade:
 
 #### `[gc_projetos_lista]`
 Lista todos os projetos públicos:
-- **Atributos**: `tipo="cards|lista|grid"`, `mostrar="12"`, `status="ativo"`, `categoria=""`
+- **Atributos**: `tipo="cards|lista|grid"`, `mostrar="12"`, `status="ativo"`
 - Exibe cards com informações de progresso
 - Links para páginas específicas de cada projeto
 - Estatísticas gerais de todos os projetos
 
 #### `[gc_projeto_painel]`
 Painel específico de um projeto:
-- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`, `mostrar_meta="true"`
+- **Atributos**: `projeto="slug-do-projeto"` ou `id="1"`
 - Informações financeiras do projeto
 - Progresso da meta (se configurada)
 - Lançamentos recentes

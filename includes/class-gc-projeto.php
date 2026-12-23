@@ -393,11 +393,7 @@ public static function user_can($capability, $projeto_id, $user_id = null) {
         $default_configs = array(
             'chave_pix_projeto' => '',
             'nome_beneficiario_pix_projeto' => '',
-            'limite_doacao_maxima_projeto' => '',
             'limite_despesa_maxima_projeto' => '',
-            'exibir_relatorio_publico' => true,
-            'permitir_doacao_anonima_projeto' => true,
-            'mensagem_agradecimento_projeto' => '',
             'instrucoes_contribuicao_projeto' => ''
         );
         
@@ -415,14 +411,6 @@ public static function user_can($capability, $projeto_id, $user_id = null) {
         }
         
         $result['limite_sem_cadastro_projeto'] = GC_Permissao::limite_do_projeto($projeto_id);
-        
-        // Conversões para tipos apropriados
-        $boolean_keys = array('exibir_relatorio_publico', 'permitir_doacao_anonima_projeto');
-        foreach ($boolean_keys as $key) {
-            if (isset($result[$key])) {
-                $result[$key] = (bool) $result[$key];
-            }
-        }
         
         return $result;
     }

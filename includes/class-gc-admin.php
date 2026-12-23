@@ -701,14 +701,8 @@ class GC_Admin {
                 return;
             }
         }
-        foreach (array(
-            'chave_pix_coletivo_especifica' => 'chave_pix_projeto',
-            'limite_doacao_maxima_coletivo' => 'limite_doacao_maxima_projeto',
-            'mensagem_agradecimento_coletivo' => 'mensagem_agradecimento_projeto'
-        ) as $campo => $chave) {
-            if (isset($dados[$campo])) {
-                GC_Database::update_setting("projeto_{$coletivo_id}_{$chave}", sanitize_textarea_field($dados[$campo]));
-            }
+        if (isset($dados['chave_pix_coletivo_especifica'])) {
+            GC_Database::update_setting("projeto_{$coletivo_id}_chave_pix_projeto", sanitize_text_field($dados['chave_pix_coletivo_especifica']));
         }
         
         try {
@@ -1629,11 +1623,7 @@ class GC_Admin {
         $campos = array(
             'chave_pix_projeto' => 'sanitize_text_field',
             'nome_beneficiario_pix_projeto' => 'sanitize_text_field',
-            'limite_doacao_maxima_projeto' => 'floatval',
             'limite_despesa_maxima_projeto' => 'floatval',
-            'exibir_relatorio_publico' => 'absint',
-            'permitir_doacao_anonima_projeto' => 'absint',
-            'mensagem_agradecimento_projeto' => 'sanitize_textarea_field',
             'instrucoes_contribuicao_projeto' => 'sanitize_textarea_field'
         );
         $configuracoes = array();
@@ -1644,24 +1634,14 @@ class GC_Admin {
         }
         
         // Salvar configurações na tabela gc_configuracoes com prefixo do projeto
-        $saved = isset($dados['limite_sem_cadastro_projeto']) ? 1 : 0;
         foreach ($configuracoes as $key => $value) {
-            if (empty($value) && $value !== '0' && $value !== 0) {
-                // Se valor está vazio, remove a configuração (define como NULL)
-                GC_Database::update_setting("projeto_{$projeto_id}_{$key}", '');
-                $saved++;
-            } else {
-                // Salva a configuração
-                if (GC_Database::update_setting("projeto_{$projeto_id}_{$key}", $value)) {
-                    $saved++;
-                }
+            // Zero linhas alteradas é valor igual, não falha
+            if (GC_Database::update_setting("projeto_{$projeto_id}_{$key}", empty($value) ? '' : $value) === false) {
+                wp_send_json_error(__('Erro ao salvar configurações do projeto', 'gestao-coletiva'));
+                return;
             }
         }
         
-        if ($saved > 0 || empty($configuracoes)) {
-            wp_send_json_success(__('Configurações do projeto salvas com sucesso!', 'gestao-coletiva'));
-        } else {
-            wp_send_json_error(__('Erro ao salvar configurações do projeto', 'gestao-coletiva'));
-        }
+        wp_send_json_success(__('Configurações do projeto salvas com sucesso!', 'gestao-coletiva'));
     }
 }

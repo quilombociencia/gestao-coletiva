@@ -355,8 +355,7 @@ class GestaoColetiva {
         $atts = shortcode_atts([
             'tipo' => 'cards', // cards, lista, grid
             'mostrar' => '12',
-            'status' => 'ativo',
-            'categoria' => ''
+            'status' => 'ativo'
         ], $atts, 'gc_projetos_lista');
         
         // Garantir que as classes necessárias estejam carregadas
@@ -380,8 +379,7 @@ class GestaoColetiva {
     public function projeto_painel_shortcode($atts) {
         $atts = shortcode_atts([
             'projeto' => '',
-            'id' => '',
-            'mostrar_meta' => 'true'
+            'id' => ''
         ], $atts, 'gc_projeto_painel');
         
         // Garantir que as classes necessárias estejam carregadas

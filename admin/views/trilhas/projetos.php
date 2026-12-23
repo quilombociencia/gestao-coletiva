@@ -250,34 +250,6 @@ $pode_criar_projeto = $is_admin || current_user_can('publish_posts');
                         <input type="number" id="projeto-limite-sem-cadastro" step="0.01" min="0" class="regular-text" <?php disabled($limite_unico); ?> placeholder="<?php echo esc_attr(number_format(GC_Permissao::limite_geral(), 2, ',', '.')); ?>">
                         <span class="description"><?php echo esc_html(GC_Permissao::ajuda_do_limite()); ?></span>
                     </p>
-                    
-                    <p>
-                        <label for="projeto-limite-doacao"><strong><?php _e('Limite por Doação (R$)', 'gestao-coletiva'); ?></strong></label>
-                        <input type="number" id="projeto-limite-doacao" name="limite_doacao_maxima_projeto" step="0.01" min="0" class="small-text" placeholder="<?php _e('Sem limite', 'gestao-coletiva'); ?>">
-                        <span class="description"><?php _e('Valor máximo por doação a este projeto', 'gestao-coletiva'); ?></span>
-                    </p>
-                    
-                    <p>
-                        <label for="projeto-mensagem-agradecimento"><strong><?php _e('Mensagem de Agradecimento', 'gestao-coletiva'); ?></strong></label>
-                        <textarea id="projeto-mensagem-agradecimento" name="mensagem_agradecimento_projeto" class="large-text" rows="3" placeholder="<?php _e('Mensagem personalizada para doadores', 'gestao-coletiva'); ?>"></textarea>
-                        <span class="description"><?php _e('Mensagem específica exibida aos doadores deste projeto', 'gestao-coletiva'); ?></span>
-                    </p>
-                    
-                    <p>
-                        <label>
-                            <input type="checkbox" id="projeto-relatorio-publico" name="exibir_relatorio_publico" value="1" checked>
-                            <strong><?php _e('Exibir Relatório Público', 'gestao-coletiva'); ?></strong>
-                        </label>
-                        <span class="description"><?php _e('Mostrar resumo financeiro na página pública do projeto', 'gestao-coletiva'); ?></span>
-                    </p>
-                    
-                    <p>
-                        <label>
-                            <input type="checkbox" id="projeto-doacoes-anonimas" name="permitir_doacao_anonima_projeto" value="1" checked>
-                            <strong><?php _e('Permitir Doações Anônimas', 'gestao-coletiva'); ?></strong>
-                        </label>
-                        <span class="description"><?php _e('Permitir que doadores não sejam identificados publicamente', 'gestao-coletiva'); ?></span>
-                    </p>
                 </div>
                 
                 <p class="submit">
@@ -492,11 +464,7 @@ jQuery(document).ready(function($) {
                 action: 'gc_salvar_configuracoes_projeto',
                 nonce: formData.nonce,
                 projeto_id: id,
-                chave_pix_projeto: $('#projeto-chave-pix').val(),
-                limite_doacao_maxima_projeto: $('#projeto-limite-doacao').val(),
-                mensagem_agradecimento_projeto: $('#projeto-mensagem-agradecimento').val(),
-                exibir_relatorio_publico: $('#projeto-relatorio-publico').is(':checked') ? 1 : 0,
-                permitir_doacao_anonima_projeto: $('#projeto-doacoes-anonimas').is(':checked') ? 1 : 0
+                chave_pix_projeto: $('#projeto-chave-pix').val()
             };
             // Com limite único o campo fica desabilitado e o valor do projeto não muda
             var $limite = $('#projeto-limite-sem-cadastro');
@@ -558,10 +526,6 @@ jQuery(document).ready(function($) {
                     var config = response.data.configuracoes || {};
                     $('#projeto-limite-sem-cadastro').val($('#projeto-limite-sem-cadastro').is(':disabled') ? '' : config.limite_sem_cadastro_projeto || '');
                     $('#projeto-chave-pix').val(config.chave_pix_projeto || '');
-                    $('#projeto-limite-doacao').val(parseFloat(config.limite_doacao_maxima_projeto) || '');
-                    $('#projeto-mensagem-agradecimento').val(config.mensagem_agradecimento_projeto || '');
-                    $('#projeto-relatorio-publico').prop('checked', !!config.exibir_relatorio_publico);
-                    $('#projeto-doacoes-anonimas').prop('checked', !!config.permitir_doacao_anonima_projeto);
                     
                     $('#gc-modal-projeto').show();
                     if (soConfiguracoes) {

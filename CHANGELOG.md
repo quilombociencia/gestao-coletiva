@@ -20,6 +20,8 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - Livro-caixa do projeto: gráfico do saldo no período e exportação em CSV
 
 ### Removido
+- Campos do projeto e do coletivo que não tinham efeito: "Limite por Doação", "Mensagem de Agradecimento", "Exibir Relatório Público" e "Permitir Doações Anônimas"
+- Parâmetros `categoria`, em `[gc_projetos_lista]`, e `mostrar_meta`, em `[gc_projeto_painel]`, que não tinham efeito
 - Arquivo de teste `test-multi-projetos.php`, que abria para qualquer pessoa. O `test-migration.php` só roda pela linha de comando
 - O sincronizador com o Laboratório, que não sincronizava mais nada, com a página e a tarefa agendada dele; o menu "Trilhas & Projetos", que abria um arquivo inexistente; e as trilhas da Gestão Coletiva. As tabelas `gc_trilhas`, `gc_coletivo` e `gc_lab_sync_mappings` ficam sem uso onde já existem
 - API REST e webhooks: a integração com o Quilombo Laboratório acontece dentro do WordPress. Os cabeçalhos CORS que ela trocava em toda a API REST do site voltam ao padrão do WordPress

@@ -340,45 +340,6 @@ $configuracoes = array(
                     <p class="description"><?php _e('Só vale na opção "Por projeto". Vazio usa o valor geral, definido acima.', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
-            
-            <tr>
-                <th scope="row">
-                    <label for="limite_doacao_maxima_coletivo">
-                        <?php _e('Limite por Doação ao Coletivo (R$)', 'gestao-coletiva'); ?>
-                    </label>
-                </th>
-                <td>
-                    <input type="number" 
-                           name="limite_doacao_maxima_coletivo" 
-                           id="limite_doacao_maxima_coletivo" 
-                           value="<?php echo esc_attr($configuracoes_coletivo['limite_doacao_maxima_projeto'] ?? ''); ?>" 
-                           min="0" 
-                           step="0.01"
-                           class="small-text"
-                           placeholder="<?php _e('Sem limite', 'gestao-coletiva'); ?>">
-                    <p class="description">
-                        <?php _e('Valor máximo por doação ao coletivo.', 'gestao-coletiva'); ?>
-                    </p>
-                </td>
-            </tr>
-            
-            <tr>
-                <th scope="row">
-                    <label for="mensagem_agradecimento_coletivo">
-                        <?php _e('Mensagem de Agradecimento', 'gestao-coletiva'); ?>
-                    </label>
-                </th>
-                <td>
-                    <textarea name="mensagem_agradecimento_coletivo" 
-                              id="mensagem_agradecimento_coletivo" 
-                              rows="3" 
-                              cols="50" 
-                              class="large-text"><?php echo esc_textarea($configuracoes_coletivo['mensagem_agradecimento_projeto'] ?? ''); ?></textarea>
-                    <p class="description">
-                        <?php _e('Mensagem personalizada para doadores do coletivo.', 'gestao-coletiva'); ?>
-                    </p>
-                </td>
-            </tr>
         </table>
         
         <?php submit_button(__('Salvar Configurações do Coletivo', 'gestao-coletiva'), 'primary', 'submit', true, array('id' => 'submit-configuracoes')); ?>

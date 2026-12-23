@@ -4,7 +4,7 @@ if (!$id) {
 }
 
 $lancamento = GC_Lancamento::obter($id);
-if (!$lancamento) {
+if (!$lancamento || !GC_Permissao::pode('ver', $lancamento->projeto_id)) {
     wp_die(__('Lançamento não encontrado', 'gestao-coletiva'));
 }
 
@@ -181,10 +181,15 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                         </a>
                     <?php endif; ?>
                     
-                    <?php if (current_user_can('manage_options') && $lancamento->estado == 'previsto'): ?>
+                    <?php if (GC_Lancamento::pode_efetivar($lancamento)): ?>
                         <button type="button" class="button gc-atualizar-estado" data-id="<?php echo $id; ?>" data-estado="efetivado">
                             <?php _e('Efetivar', 'gestao-coletiva'); ?>
                         </button>
+                    <?php elseif ($lancamento->estado == 'previsto' && GC_Permissao::pode('efetivar', $lancamento->projeto_id)): ?>
+                        <p class="description"><?php _e('Você lançou ou alterou este valor: outra pessoa precisa efetivá-lo.', 'gestao-coletiva'); ?></p>
+                    <?php endif; ?>
+                    
+                    <?php if ($lancamento->estado == 'previsto' && GC_Permissao::pode('administrar', $lancamento->projeto_id)): ?>
                         
                         <button type="button" class="button gc-atualizar-estado" data-id="<?php echo $id; ?>" data-estado="cancelado">
                             <?php _e('Cancelar', 'gestao-coletiva'); ?>
@@ -196,8 +201,8 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                     // Estados que permitem gerar certificado
                     $estados_certificado = array('efetivado', 'confirmado', 'aceito', 'retificado_comunidade');
                     $user_id = get_current_user_id();
-                    $eh_autor = ($lancamento->autor_id == $user_id);
-                    $eh_admin = current_user_can('manage_options');
+                    $eh_autor = $user_id && $lancamento->autor_id == $user_id;
+                    $eh_admin = GC_Permissao::pode('administrar', $lancamento->projeto_id);
                     $pode_gerar = in_array($lancamento->estado, $estados_certificado) && 
                                 $lancamento->tipo === 'receita' && 
                                 ($eh_autor || $eh_admin);

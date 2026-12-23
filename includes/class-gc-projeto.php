@@ -51,9 +51,8 @@ class GC_Projeto {
             // Usuários não-admin só veem projetos públicos e listados, ou onde são membros
             $user_id = get_current_user_id();
             if ($user_id > 0) {
-                $membros_table = $wpdb->prefix . 'gc_projeto_membros';
-                $where_conditions[] = "(visibilidade IN ('publico', 'listado') OR id IN (SELECT projeto_id FROM $membros_table WHERE usuario_id = %d AND ativo = 1))";
-                $where_values[] = $user_id;
+                $ids = implode(',', GC_Permissao::fundos_da_pessoa($user_id) ?: array(0));
+                $where_conditions[] = "(visibilidade IN ('publico', 'listado') OR id IN ($ids))";
             } else {
                 $where_conditions[] = "visibilidade = 'publico'";
             }
@@ -96,33 +95,6 @@ class GC_Projeto {
             "SELECT * FROM $table_name WHERE slug = %s",
             $slug
         ));
-    }
-    
-    /**
-     * Obter projeto por trilha
-     */
-    public static function get_by_trilha($trilha_id) {
-        global $wpdb;
-        
-        $table_name = $wpdb->prefix . 'gc_projetos';
-        
-        return $wpdb->get_row($wpdb->prepare(
-            "SELECT * FROM $table_name WHERE trilha_id = %d",
-            $trilha_id
-        ));
-    }
-    
-    /**
-     * Obter projeto do coletivo (principal)
-     */
-    public static function get_coletivo() {
-        global $wpdb;
-        
-        $table_name = $wpdb->prefix . 'gc_projetos';
-        
-        return $wpdb->get_row(
-            "SELECT * FROM $table_name WHERE tipo = 'coletivo' ORDER BY id ASC LIMIT 1"
-        );
     }
     
     /**
@@ -198,6 +170,11 @@ class GC_Projeto {
         // Verificar permissões
         if (!self::user_can('admin', $id)) {
             return new WP_Error('permission_denied', 'Permissão negada');
+        }
+        
+        // Nome, estado e visibilidade de um fundo ligado a um projeto vêm do Quilombo Lab
+        if (!empty($projeto->ql_project_id) && !$projeto->is_coletivo_principal) {
+            $data = array_diff_key($data, array_flip(['nome', 'slug', 'descricao', 'status', 'visibilidade', 'ql_project_id']));
         }
         
         $data['data_atualizacao'] = current_time('mysql');
@@ -291,38 +268,15 @@ class GC_Projeto {
     /**
      * Verificar se usuário pode executar ação no projeto
      */
-    public static function user_can($capability, $projeto_id, $user_id = null) {
-        if ($user_id === null) {
-            $user_id = get_current_user_id();
-        }
-        
-        // Super admin pode tudo
-        if (current_user_can('manage_options')) {
-            return true;
-        }
-        
-        global $wpdb;
-        $table_name = $wpdb->prefix . 'gc_projeto_membros';
-        
-        $member = $wpdb->get_row($wpdb->prepare(
-            "SELECT role FROM $table_name WHERE projeto_id = %d AND usuario_id = %d AND ativo = 1",
-            $projeto_id,
-            $user_id
-        ));
-        
-        if (!$member) {
-            return false;
-        }
-        
-        // Hierarquia de permissões
-        $role_hierarchy = [
-            'visualizador' => ['view'],
-            'colaborador' => ['view', 'create', 'edit_own'],
-            'gestor' => ['view', 'create', 'edit_own', 'edit_all', 'approve', 'reports'],
-            'admin' => ['view', 'create', 'edit_own', 'edit_all', 'approve', 'reports', 'admin', 'delete', 'manage_members']
+public static function user_can($capability, $projeto_id, $user_id = null) {
+        $acoes = [
+            'view' => 'ver',
+            'read' => 'ver',
+            'create' => 'lancar_receita',
+            'approve' => 'efetivar'
         ];
         
-        return in_array($capability, $role_hierarchy[$member->role] ?? []);
+        return GC_Permissao::pode($acoes[$capability] ?? 'administrar', $projeto_id, $user_id);
     }
     
     /**
@@ -400,11 +354,13 @@ class GC_Projeto {
         $projetos_table = $wpdb->prefix . 'gc_projetos';
         $membros_table = $wpdb->prefix . 'gc_projeto_membros';
         
+        $ids = implode(',', GC_Permissao::fundos_da_pessoa($user_id) ?: array(0));
+        
         return $wpdb->get_results($wpdb->prepare("
             SELECT p.*, m.role, m.data_entrada
             FROM $projetos_table p
-            JOIN $membros_table m ON p.id = m.projeto_id
-            WHERE m.usuario_id = %d AND m.ativo = 1
+            LEFT JOIN $membros_table m ON p.id = m.projeto_id AND m.usuario_id = %d AND m.ativo = 1
+            WHERE p.id IN ($ids)
             ORDER BY p.nome ASC
         ", $user_id));
     }
@@ -437,6 +393,8 @@ class GC_Projeto {
                 $result[$key] = $default_value;
             }
         }
+        
+        $result['limite_sem_cadastro_projeto'] = GC_Permissao::limite_do_projeto($projeto_id);
         
         // Conversões para tipos apropriados
         $boolean_keys = array('exibir_relatorio_publico', 'permitir_doacao_anonima_projeto');

@@ -80,7 +80,7 @@ $nome_beneficiario_pix = GC_Database::get_setting_by_project('nome_beneficiario_
                 </button>
             </div>
             
-            <?php if (is_user_logged_in() && current_user_can('manage_options')): ?>
+            <?php if (GC_Permissao::pode('lancar_despesa', $projeto_id)): ?>
             <div class="gc-acao-card" data-acao="incluir-despesa">
                 <div class="gc-acao-icon">📝</div>
                 <h4><?php _e('Incluir Despesa', 'gestao-coletiva'); ?></h4>

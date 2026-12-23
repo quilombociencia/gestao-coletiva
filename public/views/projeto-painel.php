@@ -22,10 +22,7 @@ $chave_pix = GC_Database::get_setting_by_project('chave_pix', $projeto->id);
 $nome_beneficiario = GC_Database::get_setting_by_project('nome_beneficiario_pix', $projeto->id);
 
 // Verificar se usuário pode contribuir
-$pode_contribuir = is_user_logged_in() && (
-    current_user_can('manage_options') || 
-    GC_Projeto::user_can('create', $projeto->id)
-);
+$pode_contribuir = GC_Permissao::pode('lancar_receita', $projeto->id);
 
 // Obter lançamentos recentes
 $lancamentos_recentes = GC_Lancamento::listar([
@@ -722,7 +719,7 @@ jQuery(document).ready(function($) {
     
     // Abrir modais
     $('.gc-contribuir-btn').on('click', function() {
-        $('#gc-modal-contribuir').show();
+        window.location.href = '<?php echo esc_url(home_url('/projeto/' . $projeto->slug . '/doar/')); ?>';
     });
     
     $('.gc-consultar-btn').on('click', function() {

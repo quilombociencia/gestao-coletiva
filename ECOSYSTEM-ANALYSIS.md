@@ -1,5 +1,7 @@
 # Análise do Ecossistema Quilombo Ciência
 
+> **Documento histórico.** O Kanboard não faz mais parte do ecossistema: projetos e tarefas ficam no plugin Quilombo Laboratório. O que este texto diz sobre o Kanboard não vale mais.
+
 ## 🌟 Visão Geral do Ecossistema
 
 O **Quilombo Ciência** (quilombociencia.org) é uma rede de pessoas e territórios voltada para a aprendizagem de ciência, tecnologia e filosofia através de projetos comunitários em pequenos grupos. O ecossistema integra aplicações que suportam os três objetivos estratégicos: **Alfabetização Científica**, **Melhoria da Vida** e **Conhecimento Afrodiaspórico**. O plugin **Gestão Coletiva** atua como o centro financeiro e de transparência deste ecossistema, promovendo gestão coletiva e descentralizada de recursos.

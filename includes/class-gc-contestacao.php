@@ -11,8 +11,14 @@ class GC_Contestacao {
         
         $table_name = $wpdb->prefix . 'gc_contestacoes';
         
+        $lancamento = GC_Lancamento::obter(intval($dados['lancamento_id']));
+        if (!is_user_logged_in() || !$lancamento || !GC_Lancamento::pode_contestar($lancamento->id)) {
+            return new WP_Error('invalid_state', 'Este lançamento não pode ser contestado');
+        }
+        
         $contestacao = array(
-            'lancamento_id' => intval($dados['lancamento_id']),
+            'lancamento_id' => $lancamento->id,
+            'projeto_id' => $lancamento->projeto_id,
             'autor_id' => get_current_user_id(),
             'tipo' => sanitize_text_field($dados['tipo']),
             'descricao' => sanitize_textarea_field($dados['descricao']),
@@ -51,7 +57,7 @@ class GC_Contestacao {
         $params = array();
         
         if (isset($filtros['estado'])) {
-            $where[] = 'estado = %s';
+            $where[] = 'c.estado = %s';
             $params[] = $filtros['estado'];
         }
         
@@ -61,11 +67,16 @@ class GC_Contestacao {
         }
         
         if (isset($filtros['autor_id'])) {
-            $where[] = 'autor_id = %d';
+            $where[] = 'c.autor_id = %d';
             $params[] = $filtros['autor_id'];
         }
         
-        $order = isset($filtros['order']) ? $filtros['order'] : 'data_criacao DESC';
+        if (isset($filtros['projeto_id'])) {
+            $where[] = 'l.projeto_id = %d';
+            $params[] = $filtros['projeto_id'];
+        }
+        
+        $order = isset($filtros['order']) ? $filtros['order'] : 'c.data_criacao DESC';
         $limit = isset($filtros['limit']) ? intval($filtros['limit']) : null;
         
         $sql = "SELECT c.*, l.numero_unico, l.descricao_curta as lancamento_descricao, l.valor as lancamento_valor 
@@ -89,6 +100,11 @@ class GC_Contestacao {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_contestacoes';
+        
+        $pendente = self::obter($id);
+        if (!$pendente || $pendente->estado !== 'pendente') {
+            return false;
+        }
         
         $update_data = array(
             'resposta' => sanitize_textarea_field($resposta),
@@ -214,7 +230,7 @@ class GC_Contestacao {
     public static function finalizar_disputa($id, $link_postagem, $link_votacao) {
         global $wpdb;
         
-        if (!current_user_can('manage_options')) {
+        if (!self::pode_administrar($id)) {
             return new WP_Error('permission_denied', 'Permissão negada');
         }
         
@@ -250,7 +266,7 @@ class GC_Contestacao {
         return new WP_Error('db_error', 'Erro ao finalizar disputa');
     }
     
-    public static function obter_disputas_pendentes() {
+    public static function obter_disputas_pendentes($projeto_id = null) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_contestacoes';
@@ -259,12 +275,13 @@ class GC_Contestacao {
                 FROM $table_name c
                 JOIN {$wpdb->prefix}gc_lancamentos l ON c.lancamento_id = l.id
                 WHERE c.estado = 'em_disputa'
+                " . ($projeto_id ? ' AND l.projeto_id = ' . intval($projeto_id) : '') . "
                 ORDER BY c.data_analise ASC";
         
         return $wpdb->get_results($sql);
     }
     
-    public static function obter_disputas_finalizadas() {
+    public static function obter_disputas_finalizadas($projeto_id = null) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_contestacoes';
@@ -273,6 +290,7 @@ class GC_Contestacao {
                 FROM $table_name c
                 JOIN {$wpdb->prefix}gc_lancamentos l ON c.lancamento_id = l.id
                 WHERE c.estado = 'votacao_aberta'
+                " . ($projeto_id ? ' AND l.projeto_id = ' . intval($projeto_id) : '') . "
                 ORDER BY c.data_finalizacao_disputa ASC";
         
         return $wpdb->get_results($sql);
@@ -281,7 +299,7 @@ class GC_Contestacao {
     public static function registrar_resultado_votacao($id, $resultado_votacao, $observacoes = '') {
         global $wpdb;
         
-        if (!current_user_can('manage_options')) {
+        if (!self::pode_administrar($id)) {
             return new WP_Error('permission_denied', 'Permissão negada');
         }
         
@@ -428,30 +446,31 @@ class GC_Contestacao {
         );
     }
     
+/**
+     * Administra o fundo do lançamento contestado
+     */
+    public static function pode_administrar($contestacao_id, $user_id = null) {
+        $contestacao = self::obter($contestacao_id);
+        $lancamento = $contestacao ? GC_Lancamento::obter($contestacao->lancamento_id) : null;
+        
+        return $lancamento && GC_Permissao::pode('administrar', $lancamento->projeto_id, $user_id);
+    }
+    
     public static function pode_responder($contestacao_id, $user_id = null) {
         if (!$user_id) {
             $user_id = get_current_user_id();
         }
         
-        if (current_user_can('manage_options')) {
-            return true;
-        }
-        
         $contestacao = self::obter($contestacao_id);
-        if (!$contestacao) {
+        $lancamento = $contestacao ? GC_Lancamento::obter($contestacao->lancamento_id) : null;
+        
+        // Quem contesta não responde à própria contestação
+        if (!$user_id || !$lancamento || (int) $contestacao->autor_id === (int) $user_id) {
             return false;
         }
         
-        $lancamento = GC_Lancamento::obter($contestacao->lancamento_id);
-        if (!$lancamento) {
-            return false;
-        }
-        
-        if ($lancamento->tipo === 'receita') {
-            return current_user_can('manage_options');
-        } else {
-            return $lancamento->autor_id == $user_id || current_user_can('manage_options');
-        }
+        return GC_Permissao::pode('administrar', $lancamento->projeto_id, $user_id)
+            || ($lancamento->tipo === 'despesa' && (int) $lancamento->autor_id === (int) $user_id);
     }
     
     public static function pode_analisar($contestacao_id, $user_id = null) {
@@ -464,44 +483,26 @@ class GC_Contestacao {
             return false;
         }
         
-        return $contestacao->autor_id == $user_id;
+        return $user_id && $contestacao->autor_id == $user_id;
     }
     
-    public static function obter_pendentes_por_usuario($user_id = null) {
-        if (!$user_id) {
-            $user_id = get_current_user_id();
-        }
-        
+public static function obter_pendentes_por_usuario($user_id = null, $projeto_id = null) {
         global $wpdb;
         
-        $contestacoes_table = $wpdb->prefix . 'gc_contestacoes';
-        $lancamentos_table = $wpdb->prefix . 'gc_lancamentos';
+        $user_id = $user_id ?: get_current_user_id();
+        $filtro = $projeto_id ? ' AND l.projeto_id = ' . intval($projeto_id) : '';
         
-        if (current_user_can('manage_options')) {
-            $sql = "SELECT c.*, l.numero_unico, l.descricao_curta as lancamento_descricao, l.valor as lancamento_valor
-                    FROM $contestacoes_table c
-                    JOIN $lancamentos_table l ON c.lancamento_id = l.id
-                    WHERE c.estado = 'pendente'
-                    ORDER BY c.data_criacao ASC";
-            
-            return $wpdb->get_results($sql);
-        } else {
-            $sql = $wpdb->prepare(
-                "SELECT c.*, l.numero_unico, l.descricao_curta as lancamento_descricao, l.valor as lancamento_valor
-                 FROM $contestacoes_table c
-                 JOIN $lancamentos_table l ON c.lancamento_id = l.id
-                 WHERE c.estado = 'pendente' 
-                 AND (l.autor_id = %d OR (l.tipo = 'receita' AND %d IN (SELECT ID FROM {$wpdb->users} u 
-                      JOIN {$wpdb->usermeta} um ON u.ID = um.user_id 
-                      WHERE um.meta_key = '{$wpdb->prefix}capabilities' 
-                      AND um.meta_value LIKE '%%administrator%%')))
-                 ORDER BY c.data_criacao ASC",
-                $user_id,
-                $user_id
-            );
-            
-            return $wpdb->get_results($sql);
-        }
+        $pendentes = $wpdb->get_results(
+            "SELECT c.*, l.numero_unico, l.descricao_curta as lancamento_descricao, l.valor as lancamento_valor
+             FROM {$wpdb->prefix}gc_contestacoes c
+             JOIN {$wpdb->prefix}gc_lancamentos l ON c.lancamento_id = l.id
+             WHERE c.estado = 'pendente'{$filtro}
+             ORDER BY c.data_criacao ASC"
+        );
+        
+        return array_values(array_filter($pendentes, function($contestacao) use ($user_id) {
+            return self::pode_responder($contestacao->id, $user_id);
+        }));
     }
     
     public static function processar_vencimentos() {

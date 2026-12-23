@@ -6,39 +6,67 @@ if (!defined('ABSPATH')) {
 
 class GC_Lancamento {
     
+    /**
+     * Quem pode lançar: receitas, qualquer pessoa, com identificação acima do limite;
+     * despesas, quem tem papel para isso no fundo
+     */
+    public static function verificar_criacao($dados) {
+        $projeto_id = GC_Permissao::fundo_do_pedido($dados);
+        $tipo = isset($dados['tipo']) ? sanitize_text_field($dados['tipo']) : '';
+        $valor = isset($dados['valor']) ? floatval($dados['valor']) : 0;
+        
+        if (!in_array($tipo, array('receita', 'despesa'), true)) {
+            return new WP_Error('invalid_type', 'Tipo de lançamento inválido');
+        }
+        
+        if (!is_finite($valor) || $valor < 0.01) {
+            return new WP_Error('invalid_value', 'O valor precisa ser maior que zero');
+        }
+        
+        if ($tipo === 'despesa') {
+            return GC_Permissao::pode('lancar_despesa', $projeto_id)
+                ? true
+                : new WP_Error('permission_denied', 'Você não tem permissão para lançar despesas neste fundo');
+        }
+        
+        if (!GC_Permissao::pode('lancar_receita', $projeto_id)) {
+            return new WP_Error('permission_denied', 'Este fundo não está aberto a contribuições');
+        }
+        
+        $limite = GC_Permissao::limite_sem_identificacao($projeto_id);
+        if (!is_user_logged_in() && $valor > $limite) {
+            return new WP_Error('identification_required', $limite > 0
+                ? sprintf(
+                    'Contribuições acima de R$ %s precisam de identificação. Entre na sua conta ou cadastre-se para continuar.',
+                    number_format($limite, 2, ',', '.')
+                )
+                : 'As contribuições a este projeto precisam de identificação. Entre na sua conta ou cadastre-se para continuar.'
+            );
+        }
+        
+        if (!apply_filters('gc_pode_criar_lancamento', true, get_current_user_id(), $tipo, $projeto_id)) {
+            return new WP_Error('permission_denied', 'Você não tem permissão para criar lançamentos');
+        }
+        
+        return true;
+    }
+    
     public static function criar($dados) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_lancamentos';
         
-        // Determinar projeto_id primeiro para verificar permissões
-        $projeto_id = isset($dados['projeto_id']) ? intval($dados['projeto_id']) : get_option('gc_projeto_padrao_id', 1);
+        $permissao = self::verificar_criacao($dados);
+        if (is_wp_error($permissao)) {
+            return $permissao;
+        }
+        
+        $projeto_id = GC_Permissao::fundo_do_pedido($dados);
         $tipo = sanitize_text_field($dados['tipo']);
         
-        // Verificar permissões no projeto
-        if ($tipo === 'despesa') {
-            // Despesas: apenas admins do site ou gestores/admins do projeto
-            if (!current_user_can('manage_options') && !GC_Projeto::user_can('create', $projeto_id)) {
-                return new WP_Error('permission_denied', 'Você não tem permissão para criar despesas neste projeto');
-            }
-        } else {
-            // Receitas: usuários logados ou membros do projeto
-            if (!is_user_logged_in()) {
-                return new WP_Error('permission_denied', 'Você precisa estar logado para criar receitas');
-            }
-            
-            // Verificar se pode criar receitas neste projeto
-            if (!current_user_can('manage_options') && !GC_Projeto::user_can('create', $projeto_id)) {
-                // Para o projeto padrão, aplicar filtro de compatibilidade
-                if (GC_Projeto::is_default_project($projeto_id)) {
-                    $pode_criar = apply_filters('gc_pode_criar_lancamento', true, get_current_user_id(), 'receita');
-                    if (!$pode_criar) {
-                        return new WP_Error('permission_denied', 'Você não tem permissão para criar receitas');
-                    }
-                } else {
-                    return new WP_Error('permission_denied', 'Você não tem permissão para criar receitas neste projeto');
-                }
-            }
+        // Sem conta não há como cancelar depois: a contribuição é única
+        if (!is_user_logged_in()) {
+            $dados['recorrencia'] = 'unica';
         }
         
         $numero_unico = GC_Database::generate_unique_number();
@@ -61,7 +89,7 @@ class GC_Lancamento {
         
         // Para receitas, verificar se pode ser anônima
         if ($tipo === 'receita') {
-            $doacao_anonima = isset($dados['doacao_anonima']) && $dados['doacao_anonima'] && gc_pode_doacao_anonima($valor, $autor_id, $projeto_id);
+            $doacao_anonima = !$autor_id || isset($dados['doacao_anonima']) && $dados['doacao_anonima'] && gc_pode_doacao_anonima($valor, $autor_id, $projeto_id);
         }
         
         $lancamento = array(
@@ -252,6 +280,80 @@ class GC_Lancamento {
         );
     }
     
+    /**
+     * Decisão de uma pessoa sobre um lançamento previsto: efetivar ou cancelar.
+     * Quem lançou, ou mudou o valor, não efetiva: precisa ser outra pessoa.
+     */
+    public static function decidir($id, $novo_estado) {
+        global $wpdb;
+        
+        $lancamento = self::obter($id);
+        $user_id = get_current_user_id();
+        
+        if (!$lancamento || !in_array($novo_estado, array('efetivado', 'cancelado'), true)) {
+            return new WP_Error('invalid_state', 'Lançamento ou estado inválido');
+        }
+        
+        if (!GC_Permissao::pode($novo_estado === 'efetivado' ? 'efetivar' : 'administrar', $lancamento->projeto_id)) {
+            return new WP_Error('permission_denied', 'Você não tem permissão para isso neste fundo');
+        }
+        
+        if ($novo_estado === 'efetivado' && self::participou_do_lancamento($lancamento, $user_id)) {
+            return new WP_Error('same_person', 'Quem lançou ou alterou o valor não pode efetivar. Outra pessoa precisa fazer isso.');
+        }
+        
+        $dados = array('estado' => $novo_estado);
+        if ($novo_estado === 'efetivado') {
+            $dados['data_efetivacao'] = current_time('mysql');
+            $dados['efetivado_por'] = $user_id;
+        }
+        
+        // Só muda se ainda estiver previsto, com o valor que a pessoa viu
+        $alterados = $wpdb->update(
+            $wpdb->prefix . 'gc_lancamentos',
+            $dados,
+            array('id' => $lancamento->id, 'estado' => 'previsto', 'valor' => $lancamento->valor)
+        );
+        
+        if (!$alterados) {
+            return new WP_Error('invalid_state', 'Só um lançamento previsto pode ser efetivado ou cancelado');
+        }
+        
+        if ($novo_estado === 'efetivado') {
+            do_action('gc_lancamento_efetivado', (int) $lancamento->id, (array) $lancamento);
+        }
+        
+        return true;
+    }
+    
+    public static function participou_do_lancamento($lancamento, $user_id) {
+        global $wpdb;
+        
+        return (int) $lancamento->autor_id === (int) $user_id || (bool) $wpdb->get_var($wpdb->prepare(
+            "SELECT 1 FROM {$wpdb->prefix}gc_historico_edicoes
+             WHERE lancamento_id = %d AND usuario_id = %d AND campo_alterado IN ('valor', 'tipo') LIMIT 1",
+            $lancamento->id,
+            $user_id
+        ));
+    }
+    
+    /**
+     * Pode efetivar agora: para mostrar o botão
+     */
+    public static function pode_efetivar($lancamento) {
+        return $lancamento->estado === 'previsto'
+            && GC_Permissao::pode('efetivar', $lancamento->projeto_id)
+            && !self::participou_do_lancamento($lancamento, get_current_user_id());
+    }
+    
+    /**
+     * Quem lançou (com conta) ou quem administra o fundo
+     */
+    public static function eh_autor_ou_administra($lancamento, $user_id = null) {
+        $user_id = $user_id === null ? get_current_user_id() : (int) $user_id;
+        return $user_id && ((int) $lancamento->autor_id === $user_id || GC_Permissao::pode('administrar', $lancamento->projeto_id, $user_id));
+    }
+    
     public static function pode_editar($id, $user_id = null) {
         if (!$user_id) {
             $user_id = get_current_user_id();
@@ -282,15 +384,15 @@ class GC_Lancamento {
         );
         
         if (in_array($lancamento->estado, $estados_admin_apenas)) {
-            return current_user_can('manage_options');
+            return GC_Permissao::pode('administrar', $lancamento->projeto_id, $user_id);
         }
         
         // Estados editáveis por admins e autor
-        if (current_user_can('manage_options')) {
+        if (GC_Permissao::pode('administrar', $lancamento->projeto_id, $user_id)) {
             return true;
         }
         
-        if ($lancamento->autor_id != $user_id) {
+        if (!$user_id || $lancamento->autor_id != $user_id) {
             return false;
         }
         
@@ -312,6 +414,18 @@ class GC_Lancamento {
         // Verificar permissões
         if (!self::pode_editar($id)) {
             return new WP_Error('permission_denied', 'Você não tem permissão para editar este lançamento');
+        }
+        
+        // Mudar o tipo ou o valor passa pelas mesmas regras de um lançamento novo
+        if (isset($dados['tipo']) && $dados['tipo'] !== $lancamento->tipo && (
+            !in_array($dados['tipo'], array('receita', 'despesa'), true)
+            || !GC_Permissao::pode('lancar_' . $dados['tipo'], $lancamento->projeto_id)
+        )) {
+            return new WP_Error('permission_denied', 'Você não tem permissão para mudar o tipo deste lançamento');
+        }
+        
+        if (isset($dados['valor']) && (!is_finite(floatval($dados['valor'])) || floatval($dados['valor']) < 0.01)) {
+            return new WP_Error('invalid_value', 'O valor precisa ser maior que zero');
         }
         
         // Preparar dados para atualização
@@ -373,7 +487,7 @@ class GC_Lancamento {
         
         // Registrar alterações no histórico antes de atualizar
         foreach ($update_data as $campo => $valor_novo) {
-            if (in_array($campo, ['valor', 'descricao_curta', 'descricao_detalhada'])) {
+            if (in_array($campo, ['tipo', 'valor', 'descricao_curta', 'descricao_detalhada'])) {
                 $valor_anterior = $lancamento->$campo;
                 if ($valor_anterior != $valor_novo) {
                     self::registrar_alteracao($id, $campo, $valor_anterior, $valor_novo);
@@ -711,6 +825,8 @@ class GC_Lancamento {
         
         $lancamento = array(
             'numero_unico' => $numero_unico,
+            'projeto_id' => $lancamento_original->projeto_id,
+            'doacao_anonima' => $lancamento_original->doacao_anonima,
             'tipo' => $lancamento_original->tipo,
             'descricao_curta' => $lancamento_original->descricao_curta,
             'descricao_detalhada' => $lancamento_original->descricao_detalhada,
@@ -863,6 +979,14 @@ class GC_Lancamento {
     }
     
     public static function pode_contestar($lancamento_id) {
+        // Só valores já efetivados podem ser contestados: um previsto contestado
+        // chegaria a efetivado sem que ninguém o efetivasse
+        $lancamento = self::obter($lancamento_id);
+        if (!$lancamento || !in_array($lancamento->estado, array('efetivado', 'confirmado', 'aceito', 'retificado_comunidade'), true)
+            || !GC_Permissao::pode('ver', $lancamento->projeto_id)) {
+            return false;
+        }
+        
         // Verificar se há limite configurado
         $limite = GC_Database::get_setting('limite_contestacoes_por_lancamento');
         

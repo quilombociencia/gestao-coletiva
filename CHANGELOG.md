@@ -7,6 +7,30 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [Não lançado]
+
+### Adicionado
+- Permissões por fundo (`GC_Permissao`): ver, lançar receita, lançar despesa, efetivar e administrar são decididos para cada fundo. Com o Quilombo Lab ativo valem os papéis do projeto; sem ele, a lista de membros do fundo
+- Qualquer pessoa contribui com um fundo ativo, mesmo sem conta, até o limite para doações anônimas. Acima dele é preciso ter cadastro no site
+- O limite para doações anônimas pode ser único para todos os projetos ou definido por projeto, conforme a opção nas configurações. Sem valor vale R$ 100; zero exige cadastro para qualquer valor. A configuração de cada projeto mostra o limite em vigor e de onde ele vem
+- Quem lançou ou alterou o valor não efetiva o lançamento: outra pessoa precisa fazer isso, inclusive entre administradores. O lançamento guarda quem efetivou
+- Seletor de fundo em Lançamentos, Contestações e Relatórios
+
+### Removido
+- O sincronizador com o Laboratório, que não sincronizava mais nada, com a página e a tarefa agendada dele; o menu "Trilhas & Projetos", que abria um arquivo inexistente; e as trilhas da Gestão Coletiva. As tabelas `gc_trilhas`, `gc_coletivo` e `gc_lab_sync_mappings` ficam sem uso onde já existem
+- API REST e webhooks: a integração com o Quilombo Laboratório acontece dentro do WordPress. Os cabeçalhos CORS que ela trocava em toda a API REST do site voltam ao padrão do WordPress
+- Tudo que restava do Kanboard, que não faz mais parte do ecossistema. A coluna `kanboard_project_id` deixa de ser criada; onde já existe, fica sem uso
+
+### Corrigido
+- As configurações específicas do projeto não eram enviadas ao salvar o formulário, e o botão "Configurações" não abria nada
+- Salvar as configurações gerais sobrescrevia as de cada projeto, e as específicas do coletivo não eram salvas
+- As tabelas de fundos e de trilhas não eram criadas, por um índice repetido. Instalações existentes se corrigem sozinhas
+- Lançamentos e recorrências são gravados no fundo escolhido, não sempre no do coletivo
+- A página de doação e a consulta por número davam erro fatal
+- Saldo inicial, movimentação e evolução dos relatórios somavam todos os fundos
+- Um lançamento previsto não pode mais ser contestado: ao vencer o prazo ele virava efetivado sem ninguém efetivar
+- A chave PIX própria do projeto passa a ser usada
+
 ## [2.0.2-beta] - 2025-10-27
 
 ### 📚 Documentação

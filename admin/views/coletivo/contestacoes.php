@@ -12,10 +12,12 @@ $filtros = array();
 if ($lancamento_id) {
     $filtros['lancamento_id'] = $lancamento_id;
 }
+$fundo_id = GC_Permissao::fundo_do_pedido($_GET);
+$filtros['projeto_id'] = $fundo_id;
 
 $contestacoes = GC_Contestacao::listar($filtros);
-$disputas_pendentes = GC_Contestacao::obter_disputas_pendentes();
-$disputas_finalizadas = GC_Contestacao::obter_disputas_finalizadas();
+$disputas_pendentes = GC_Contestacao::obter_disputas_pendentes($fundo_id);
+$disputas_finalizadas = GC_Contestacao::obter_disputas_finalizadas($fundo_id);
 ?>
 
 <div class="wrap">
@@ -37,6 +39,7 @@ $disputas_finalizadas = GC_Contestacao::obter_disputas_finalizadas();
             </a>
         <?php endif; ?>
     </h1>
+    <?php GC_Permissao::seletor('gc-contestacoes'); ?>
     
     <?php if (!empty($contestacoes)): ?>
     <table class="wp-list-table widefat fixed striped">
@@ -86,7 +89,7 @@ $disputas_finalizadas = GC_Contestacao::obter_disputas_finalizadas();
                         </button>
                     <?php endif; ?>
                     
-                    <?php if (current_user_can('manage_options') && $contestacao->estado == 'em_disputa'): ?>
+                    <?php if ($contestacao->estado == 'em_disputa' && GC_Contestacao::pode_administrar($contestacao->id)): ?>
                         <button type="button" class="button button-small button-primary gc-finalizar-disputa" data-id="<?php echo $contestacao->id; ?>">
                             <?php _e('Finalizar Disputa', 'gestao-coletiva'); ?>
                         </button>

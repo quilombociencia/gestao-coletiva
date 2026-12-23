@@ -15,7 +15,7 @@ $configuracoes = array(
     'prazo_publicacao_disputa_horas' => GC_Database::get_setting('prazo_publicacao_disputa_horas'),
     'prazo_resolucao_disputa_dias' => GC_Database::get_setting('prazo_resolucao_disputa_dias'),
     'limite_contestacoes_por_lancamento' => GC_Database::get_setting('limite_contestacoes_por_lancamento'),
-    'valor_maximo_doacao_anonima' => GC_Database::get_setting('valor_maximo_doacao_anonima') ?: '100.00',
+    'valor_maximo_doacao_anonima' => GC_Permissao::limite_geral(),
     'texto_agradecimento_certificado' => GC_Database::get_setting('texto_agradecimento_certificado'),
     'chave_pix' => GC_Database::get_setting('chave_pix'),
     'nome_beneficiario_pix' => GC_Database::get_setting('nome_beneficiario_pix')
@@ -209,22 +209,22 @@ $configuracoes = array(
             </tr>
             
             <tr>
-                <th scope="row">
-                    <label for="valor_maximo_doacao_anonima">
-                        <?php _e('Valor Máximo para Doações Anônimas (R$)', 'gestao-coletiva'); ?>
-                    </label>
-                </th>
+                <th scope="row"><?php _e('Limite para doações anônimas', 'gestao-coletiva'); ?></th>
                 <td>
-                    <input type="number" 
-                           name="valor_maximo_doacao_anonima" 
-                           id="valor_maximo_doacao_anonima" 
-                           value="<?php echo esc_attr($configuracoes['valor_maximo_doacao_anonima']); ?>" 
-                           min="0" 
-                           step="0.01"
-                           class="small-text"
-                           placeholder="<?php _e('Deixe em branco para permitir todas', 'gestao-coletiva'); ?>">
+                    <fieldset>
+                        <label><input type="radio" name="limite_anonimo_modo" value="unico" <?php checked(GC_Permissao::limite_unico()); ?>>
+                            <?php _e('Único: o mesmo valor para todos os projetos', 'gestao-coletiva'); ?></label><br>
+                        <label><input type="radio" name="limite_anonimo_modo" value="projeto" <?php checked(!GC_Permissao::limite_unico()); ?>>
+                            <?php _e('Por projeto: cada um pode definir o seu; quem não definir usa este', 'gestao-coletiva'); ?></label>
+                    </fieldset>
+                    <p>
+                        <label for="valor_maximo_doacao_anonima"><?php _e('Valor (R$):', 'gestao-coletiva'); ?></label>
+                        <input type="number" name="valor_maximo_doacao_anonima" id="valor_maximo_doacao_anonima"
+                               value="<?php echo esc_attr($configuracoes['valor_maximo_doacao_anonima']); ?>"
+                               min="0" step="0.01" style="width: 10em;" placeholder="100,00">
+                    </p>
                     <p class="description">
-                        <?php _e('Doações acima deste valor sempre mostram autoria. Regra válida para todos os projetos.', 'gestao-coletiva'); ?>
+                        <?php _e('Acima deste valor, só contribui quem tem cadastro no site, e a autoria aparece. Zero exige cadastro para qualquer valor.', 'gestao-coletiva'); ?>
                     </p>
                 </td>
             </tr>
@@ -298,8 +298,7 @@ $configuracoes = array(
             
             <!-- Configurações específicas do coletivo -->
             <?php 
-            // Obter dados do coletivo (sempre projeto ID 1)
-            $coletivo_id = 1;
+            $coletivo_id = (int) get_option('gc_projeto_padrao_id', 1);
             $coletivo = GC_Projeto::get_by_id($coletivo_id);
             $configuracoes_coletivo = $coletivo ? GC_Projeto::get_configurations($coletivo_id) : array();
             ?>
@@ -326,6 +325,19 @@ $configuracoes = array(
                     <p class="description">
                         <?php _e('PIX específico apenas para doações ao coletivo. Se vazio, usa o PIX principal.', 'gestao-coletiva'); ?>
                     </p>
+                </td>
+            </tr>
+            
+            <tr>
+                <th scope="row">
+                    <label for="limite_anonimo_coletivo"><?php _e('Limite para doações anônimas ao Coletivo (R$)', 'gestao-coletiva'); ?></label>
+                </th>
+                <td>
+                    <input type="number" name="limite_anonimo_coletivo" id="limite_anonimo_coletivo"
+                           value="<?php echo esc_attr(GC_Permissao::limite_do_projeto($coletivo_id)); ?>"
+                           min="0" step="0.01" style="width: 10em;" <?php disabled(GC_Permissao::limite_unico()); ?>>
+                    <p class="description"><strong><?php echo esc_html(GC_Permissao::descricao_do_limite($coletivo_id)); ?></strong></p>
+                    <p class="description"><?php _e('Só vale na opção "Por projeto". Vazio usa o valor geral, definido acima.', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
             
@@ -512,6 +524,10 @@ jQuery(document).ready(function($) {
             $('.gc-logo-preview').html('<div class="gc-no-logo" style="width: 200px; height: 100px; border: 2px dashed #ddd; display: flex; align-items: center; justify-content: center; color: #666;"><?php _e("Nenhum logo selecionado", "gestao-coletiva"); ?></div>');
             $(this).remove();
         }
+    });
+    
+    $('input[name="limite_anonimo_modo"]').on('change', function() {
+        $('#limite_anonimo_coletivo').prop('disabled', this.value === 'unico');
     });
     
     // Salvar configurações

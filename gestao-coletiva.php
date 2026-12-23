@@ -40,6 +40,7 @@ class GestaoColetiva {
             $this->maybe_create_tables();
             
             $this->load_dependencies();
+            GC_Database::atualizar_esquema();
             $this->setup_hooks();
         }
     }
@@ -104,14 +105,11 @@ class GestaoColetiva {
         // Load classes individually, don't fail if one is missing
         $class_files = array(
             'includes/class-gc-database.php',
-            'includes/class-gc-trilha.php',
+            'includes/class-gc-permissao.php',
             'includes/class-gc-projeto.php',
             'includes/class-gc-lancamento.php',
             'includes/class-gc-contestacao.php',
-            'includes/class-gc-relatorio.php',
-            'includes/class-gc-api.php',
-            'includes/class-gc-webhooks.php',
-            'includes/class-gc-laboratorio-sync.php'
+            'includes/class-gc-relatorio.php'
         );
         
         $loaded_classes = array();
@@ -150,31 +148,6 @@ class GestaoColetiva {
                 error_log('Gestão Coletiva: Erro fatal ao carregar GC_Admin: ' . $e->getMessage());
             }
         }
-        
-        // Initialize integrations
-        $this->init_integrations();
-    }
-    
-    /**
-     * Inicializar integrações com sistemas externos
-     */
-    private function init_integrations() {
-        try {
-            // Inicializar webhooks
-            if (class_exists('GC_Webhooks')) {
-                GC_Webhooks::init();
-                error_log('Gestão Coletiva: Sistema de webhooks inicializado');
-            }
-            
-            // Inicializar sincronização com Quilombo Laboratório
-            if (class_exists('GC_Laboratorio_Sync')) {
-                GC_Laboratorio_Sync::get_instance();
-                error_log('Gestão Coletiva: Sincronização com Laboratório inicializada');
-            }
-            
-        } catch (Exception $e) {
-            error_log('Gestão Coletiva: Erro ao inicializar integrações: ' . $e->getMessage());
-        }
     }
     
     private function setup_hooks() {
@@ -184,9 +157,6 @@ class GestaoColetiva {
         
         // Register shortcodes
         add_action('init', array($this, 'register_shortcodes'));
-        
-        // Setup AJAX handlers
-        add_action('wp_ajax_gc_laboratorio_sync_action', array($this, 'handle_laboratorio_sync_ajax'));
         
         // Setup rewrite rules for multi-projects URLs
         add_action('init', array($this, 'setup_rewrite_rules'));
@@ -269,7 +239,7 @@ class GestaoColetiva {
     
     public function enqueue_admin_scripts($hook) {
         // Carregar scripts em todas as páginas do plugin
-        $plugin_pages = array('gestao-coletiva', 'gc-coletivo', 'gc-projetos', 'gc-lancamentos', 'gc-contestacoes', 'gc-relatorios', 'gc-configuracoes', 'gc-moodle', 'gc-trilhas');
+        $plugin_pages = array('gestao-coletiva', 'gc-coletivo', 'gc-projetos', 'gc-lancamentos', 'gc-contestacoes', 'gc-relatorios', 'gc-configuracoes');
         
         $is_plugin_page = false;
         foreach ($plugin_pages as $page) {
@@ -861,45 +831,6 @@ class GestaoColetiva {
         echo implode(' <span class="separator">›</span> ', $breadcrumb);
         echo '</nav>';
     }
-    
-    /**
-     * Handler AJAX para ações de sincronização com Laboratório
-     */
-    public function handle_laboratorio_sync_ajax() {
-        if (!wp_verify_nonce($_POST['nonce'], 'gc_lab_sync_nonce') || !current_user_can('manage_options')) {
-            wp_die('Acesso negado');
-        }
-        
-        $action = sanitize_text_field($_POST['sync_action']);
-        
-        if (!class_exists('GC_Laboratorio_Sync')) {
-            wp_send_json_error('Classe de sincronização não encontrada');
-            return;
-        }
-        
-        $sync = GC_Laboratorio_Sync::get_instance();
-        
-        try {
-            switch ($action) {
-                case 'reset':
-                    global $wpdb;
-                    $wpdb->query("DELETE FROM {$wpdb->prefix}gc_lab_sync_mappings");
-                    delete_option('gc_lab_initial_sync_done');
-                    delete_option('gc_lab_last_sync');
-                    
-                    wp_send_json_success([
-                        'message' => 'Mapeamentos de sincronização resetados com sucesso. A sincronização automática continuará funcionando.'
-                    ]);
-                    break;
-                    
-                default:
-                    wp_send_json_error('Ação não disponível: Sincronização agora é automática via Quilombo Laboratório');
-            }
-            
-        } catch (Exception $e) {
-            wp_send_json_error('Erro na sincronização: ' . $e->getMessage());
-        }
-    }
 }
 
 // Função helper para obter nome dos tipos de contestação
@@ -978,14 +909,7 @@ function gc_pode_doacao_anonima($valor_proposto, $autor_id = null, $projeto_id =
         $projeto_id = get_option('gc_projeto_padrao_id', 1);
     }
     
-    $valor_maximo_anonimo = GC_Database::get_setting_by_project('valor_maximo_doacao_anonima', $projeto_id);
-    
-    // Se não há limite configurado, todas as doações podem ser anônimas
-    if (empty($valor_maximo_anonimo)) {
-        return true;
-    }
-    
-    $limite = floatval($valor_maximo_anonimo);
+    $limite = GC_Permissao::limite_sem_identificacao($projeto_id);
     
     // Se o valor proposto já é maior que o limite, não pode ser anônimo
     if ($valor_proposto > $limite) {
@@ -1028,16 +952,10 @@ function gc_obter_total_doacoes_anonimas_mes($autor_id = null, $projeto_id = nul
         $projeto_id = get_option('gc_projeto_padrao_id', 1);
     }
     
-    $valor_maximo_anonimo = GC_Database::get_setting_by_project('valor_maximo_doacao_anonima', $projeto_id);
-    
-    if (empty($valor_maximo_anonimo)) {
-        return 0;
-    }
-    
     global $wpdb;
     $inicio_mes = date('Y-m-01 00:00:00');
     $fim_mes = date('Y-m-t 23:59:59');
-    $limite = floatval($valor_maximo_anonimo);
+    $limite = GC_Permissao::limite_sem_identificacao($projeto_id);
     
     $table_name = $wpdb->prefix . 'gc_lancamentos';
     

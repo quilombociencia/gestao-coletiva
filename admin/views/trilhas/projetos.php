@@ -84,6 +84,10 @@ $pode_criar_projeto = $is_admin || current_user_can('publish_posts');
             </p>
             <?php endif; ?>
             
+            <p><strong><?php _e('Limite para doações anônimas:', 'gestao-coletiva'); ?></strong> 
+                <?php echo esc_html(GC_Permissao::descricao_do_limite($projeto_selecionado->id)); ?>
+            </p>
+            
             <p><strong><?php _e('Criado em:', 'gestao-coletiva'); ?></strong> 
                 <?php echo date_i18n(get_option('date_format'), strtotime($projeto_selecionado->data_criacao)); ?>
             </p>
@@ -241,6 +245,13 @@ $pode_criar_projeto = $is_admin || current_user_can('publish_posts');
                     </p>
                     
                     <p>
+                        <label for="projeto-limite-sem-cadastro"><strong><?php _e('Limite para doações anônimas (R$)', 'gestao-coletiva'); ?></strong></label>
+                        <?php $limite_unico = GC_Permissao::limite_unico(); ?>
+                        <input type="number" id="projeto-limite-sem-cadastro" step="0.01" min="0" class="regular-text" <?php disabled($limite_unico); ?> placeholder="<?php echo esc_attr(number_format(GC_Permissao::limite_geral(), 2, ',', '.')); ?>">
+                        <span class="description"><?php echo esc_html(GC_Permissao::ajuda_do_limite()); ?></span>
+                    </p>
+                    
+                    <p>
                         <label for="projeto-limite-doacao"><strong><?php _e('Limite por Doação (R$)', 'gestao-coletiva'); ?></strong></label>
                         <input type="number" id="projeto-limite-doacao" name="limite_doacao_maxima_projeto" step="0.01" min="0" class="small-text" placeholder="<?php _e('Sem limite', 'gestao-coletiva'); ?>">
                         <span class="description"><?php _e('Valor máximo por doação a este projeto', 'gestao-coletiva'); ?></span>
@@ -344,6 +355,7 @@ $pode_criar_projeto = $is_admin || current_user_can('publish_posts');
 
 /* Modal styles */
 .gc-modal {
+    overflow-y: auto;
     position: fixed;
     z-index: 100000;
     left: 0;
@@ -467,11 +479,30 @@ jQuery(document).ready(function($) {
             formData.projeto_id = projetoId;
         }
         
-        $.ajax({
-            url: ajaxurl,
-            type: 'POST',
-            data: formData,
-            success: function(response) {
+        // Depois do projeto, as configurações específicas dele
+        $.post(ajaxurl, formData).then(function(response) {
+            var id = projetoId || (response.success && response.data ? response.data.projeto_id : '');
+            if (!response.success || !id) {
+                return response;
+            }
+            $('#projeto-id').val(id);
+            var config = {
+                action: 'gc_salvar_configuracoes_projeto',
+                nonce: formData.nonce,
+                projeto_id: id,
+                chave_pix_projeto: $('#projeto-chave-pix').val(),
+                limite_doacao_maxima_projeto: $('#projeto-limite-doacao').val(),
+                mensagem_agradecimento_projeto: $('#projeto-mensagem-agradecimento').val(),
+                exibir_relatorio_publico: $('#projeto-relatorio-publico').is(':checked') ? 1 : 0,
+                permitir_doacao_anonima_projeto: $('#projeto-doacoes-anonimas').is(':checked') ? 1 : 0
+            };
+            // Com limite único o campo fica desabilitado e o valor do projeto não muda
+            var $limite = $('#projeto-limite-sem-cadastro');
+            if (!$limite.is(':disabled')) {
+                config.limite_sem_cadastro_projeto = $limite.val();
+            }
+            return $.post(ajaxurl, config);
+        }).then(function(response) {
                 if (response.success) {
                     // Mostrar mensagem de sucesso
                     alert('<?php _e("Projeto salvo com sucesso!", "gestao-coletiva"); ?>');
@@ -484,22 +515,19 @@ jQuery(document).ready(function($) {
                 } else {
                     alert('<?php _e("Erro:", "gestao-coletiva"); ?> ' + (response.data || '<?php _e("Erro desconhecido", "gestao-coletiva"); ?>'));
                 }
-            },
-            error: function(xhr, status, error) {
-                console.error('Erro AJAX:', error);
+        }, function() {
                 alert('<?php _e("Erro na comunicação com o servidor. Tente novamente.", "gestao-coletiva"); ?>');
-            },
-            complete: function() {
+        }).always(function() {
                 // Reabilitar botão
                 $submitBtn.prop('disabled', false);
                 $submitText.text(originalText);
-            }
         });
     });
     
     // Carregar dados do projeto para edição
-    $('.gc-editar-projeto').on('click', function(e) {
+    $('.gc-editar-projeto, .gc-config-projeto').on('click', function(e) {
         e.preventDefault();
+        var soConfiguracoes = $(this).hasClass('gc-config-projeto');
         var projetoId = $(this).data('projeto-id');
         
         $.ajax({
@@ -524,7 +552,20 @@ jQuery(document).ready(function($) {
                     
                     $('#gc-modal-titulo').text('<?php _e("Editar Projeto", "gestao-coletiva"); ?>');
                     $('#btn-salvar-texto').text('<?php _e("Salvar Alterações", "gestao-coletiva"); ?>');
+                    
+                    var config = response.data.configuracoes || {};
+                    $('#projeto-limite-sem-cadastro').val($('#projeto-limite-sem-cadastro').is(':disabled') ? '' : config.limite_sem_cadastro_projeto || '');
+                    $('#projeto-chave-pix').val(config.chave_pix_projeto || '');
+                    $('#projeto-limite-doacao').val(parseFloat(config.limite_doacao_maxima_projeto) || '');
+                    $('#projeto-mensagem-agradecimento').val(config.mensagem_agradecimento_projeto || '');
+                    $('#projeto-relatorio-publico').prop('checked', !!config.exibir_relatorio_publico);
+                    $('#projeto-doacoes-anonimas').prop('checked', !!config.permitir_doacao_anonima_projeto);
+                    
                     $('#gc-modal-projeto').show();
+                    if (soConfiguracoes) {
+                        document.getElementById('gc-projeto-configuracoes').scrollIntoView();
+                        $('#projeto-limite-sem-cadastro').trigger('focus');
+                    }
                 } else {
                     alert('<?php _e("Erro ao carregar dados do projeto", "gestao-coletiva"); ?>: ' + (response.data || 'Dados não encontrados'));
                 }

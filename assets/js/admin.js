@@ -523,6 +523,7 @@ jQuery(document).ready(function($) {
             
             var formData = new FormData(this);
             formData.append('action', 'gc_upload_relatorio');
+            formData.append('projeto_id', gcFundoAtual());
             formData.append('nonce', gc_ajax.nonce);
             
             $.ajax({
@@ -621,6 +622,7 @@ jQuery(document).ready(function($) {
             type: 'POST',
             data: {
                 action: 'gc_gerar_relatorio_previsao',
+                projeto_id: gcFundoAtual(),
                 data_inicio: dataInicio,
                 data_fim: dataFim,
                 nonce: gc_ajax.nonce
@@ -646,6 +648,7 @@ jQuery(document).ready(function($) {
             type: 'POST',
             data: {
                 action: 'gc_gerar_relatorio_periodo',
+                projeto_id: gcFundoAtual(),
                 data_inicio: dataInicio,
                 data_fim: dataFim,
                 nonce: gc_ajax.nonce
@@ -1615,6 +1618,11 @@ jQuery(document).ready(function($) {
         });
     }
     
+    // Fundo escolhido na tela; vazio, o servidor usa o do coletivo
+    function gcFundoAtual() {
+        return parseInt($('#gc-fundo').val() || new URLSearchParams(window.location.search).get('projeto_id'), 10) || '';
+    }
+    
     function gc_abrir_modal_lancamento_simples(tipo) {
         var html = '<div class="gc-modal-lancamento-simples">';
         html += '<h3>' + (tipo === 'receita' ? 'Nova Doação' : 'Nova Despesa') + '</h3>';
@@ -1650,6 +1658,7 @@ jQuery(document).ready(function($) {
         html += '</table>';
         
         html += '<input type="hidden" name="tipo" value="' + tipo + '">';
+        html += '<input type="hidden" name="projeto_id" value="' + gcFundoAtual() + '">';
         html += '<p>';
         html += '<button type="submit" class="button button-primary">Criar ' + (tipo === 'receita' ? 'Doação' : 'Despesa') + '</button> ';
         html += '<button type="button" class="button gc-fechar-modal">Cancelar</button>';
@@ -1678,6 +1687,7 @@ jQuery(document).ready(function($) {
                     type: 'POST',
                     data: {
                         action: 'gc_verificar_limite_anonimo',
+                        projeto_id: gcFundoAtual(),
                         valor: valor,
                         nonce: gc_ajax.nonce
                     },

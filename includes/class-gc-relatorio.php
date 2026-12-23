@@ -17,7 +17,8 @@ class GC_Relatorio {
             'periodo' => sanitize_text_field($dados['periodo']),
             'arquivo' => sanitize_file_name($arquivo),
             'data_upload' => current_time('mysql'),
-            'autor_id' => get_current_user_id()
+            'autor_id' => get_current_user_id(),
+            'projeto_id' => GC_Permissao::fundo_do_pedido($dados)
         );
         
         $result = $wpdb->insert($table_name, $relatorio);
@@ -40,7 +41,7 @@ class GC_Relatorio {
         ));
     }
     
-    public static function listar($tipo = null, $periodo = null) {
+    public static function listar($tipo = null, $periodo = null, $projeto_id = null) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_relatorios';
@@ -55,6 +56,11 @@ class GC_Relatorio {
         if ($periodo) {
             $where[] = 'periodo = %s';
             $params[] = $periodo;
+        }
+        
+        if ($projeto_id) {
+            $where[] = 'r.projeto_id = %d';
+            $params[] = $projeto_id;
         }
         
         $sql = "SELECT r.*, u.display_name as autor_nome 
@@ -135,16 +141,18 @@ class GC_Relatorio {
         return $upload_dir['baseurl'] . '/gestao-coletiva/relatorios/' . $arquivo;
     }
     
-    public static function gerar_relatorio_periodo($data_inicio, $data_fim) {
-        $saldo_inicial = self::calcular_saldo_inicial($data_inicio);
-        $movimentacao = GC_Lancamento::calcular_saldo_periodo($data_inicio, $data_fim);
+    public static function gerar_relatorio_periodo($data_inicio, $data_fim, $projeto_id = null) {
+        $projeto_id = GC_Permissao::fundo_do_pedido(array('projeto_id' => $projeto_id));
+        $saldo_inicial = self::calcular_saldo_inicial($data_inicio, $projeto_id);
+        $movimentacao = GC_Lancamento::calcular_saldo_periodo($data_inicio, $data_fim, false, $projeto_id);
         $lancamentos = GC_Lancamento::listar(array(
+            'projeto_id' => $projeto_id,
             'data_inicio' => $data_inicio,
             'data_fim' => $data_fim,
             'order' => 'data_criacao ASC'
         ));
         
-        $evolucao_diaria = self::calcular_evolucao_diaria($data_inicio, $data_fim);
+        $evolucao_diaria = self::calcular_evolucao_diaria($data_inicio, $data_fim, $projeto_id);
         
         return array(
             'periodo' => array(
@@ -159,7 +167,7 @@ class GC_Relatorio {
         );
     }
     
-    private static function calcular_saldo_inicial($data_limite) {
+    private static function calcular_saldo_inicial($data_limite, $projeto_id) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_lancamentos';
@@ -171,7 +179,7 @@ class GC_Relatorio {
             "SELECT COALESCE(SUM(valor), 0) FROM $table_name 
              WHERE tipo = 'receita' 
              AND estado IN $estados_confirmados
-             AND data_criacao < %s",
+             AND data_criacao < %s AND projeto_id = {$projeto_id}",
             $data_limite
         ));
         
@@ -179,14 +187,14 @@ class GC_Relatorio {
             "SELECT COALESCE(SUM(valor), 0) FROM $table_name 
              WHERE tipo = 'despesa' 
              AND estado IN $estados_confirmados
-             AND data_criacao < %s",
+             AND data_criacao < %s AND projeto_id = {$projeto_id}",
             $data_limite
         ));
         
         return floatval($receitas) - floatval($despesas);
     }
     
-    private static function calcular_evolucao_diaria($data_inicio, $data_fim) {
+    private static function calcular_evolucao_diaria($data_inicio, $data_fim, $projeto_id) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_lancamentos';
@@ -196,7 +204,7 @@ class GC_Relatorio {
                     SUM(CASE WHEN tipo = 'receita' AND estado IN ('efetivado', 'confirmado', 'aceito', 'retificado_comunidade') THEN valor ELSE 0 END) as receitas,
                     SUM(CASE WHEN tipo = 'despesa' AND estado IN ('efetivado', 'confirmado', 'aceito', 'retificado_comunidade') THEN valor ELSE 0 END) as despesas
              FROM $table_name 
-             WHERE data_criacao BETWEEN %s AND %s
+             WHERE data_criacao BETWEEN %s AND %s AND projeto_id = {$projeto_id}
              GROUP BY DATE(data_criacao)
              ORDER BY data_criacao ASC",
             $data_inicio,
@@ -205,7 +213,7 @@ class GC_Relatorio {
         
         $resultados = $wpdb->get_results($sql);
         $evolucao = array();
-        $saldo_acumulado = self::calcular_saldo_inicial($data_inicio);
+        $saldo_acumulado = self::calcular_saldo_inicial($data_inicio, $projeto_id);
         
         foreach ($resultados as $dia) {
             $saldo_dia = floatval($dia->receitas) - floatval($dia->despesas);
@@ -239,22 +247,23 @@ class GC_Relatorio {
     /**
      * Gera relatório de previsão incluindo lançamentos futuros
      */
-    public static function gerar_relatorio_previsao($data_inicio, $data_fim) {
-        $saldo_inicial = self::calcular_saldo_inicial($data_inicio);
+    public static function gerar_relatorio_previsao($data_inicio, $data_fim, $projeto_id = null) {
+        $projeto_id = GC_Permissao::fundo_do_pedido(array('projeto_id' => $projeto_id));
+        $saldo_inicial = self::calcular_saldo_inicial($data_inicio, $projeto_id);
         
         // Garantir que lançamentos recorrentes futuros sejam criados até a data final
         GC_Lancamento::processar_recorrencias_ate_data($data_fim);
         
         // Separar movimentação realizada vs prevista
-        $movimentacao_realizada = self::calcular_movimentacao_realizada($data_inicio, $data_fim);
-        $movimentacao_prevista = self::calcular_movimentacao_prevista($data_inicio, $data_fim);
+        $movimentacao_realizada = self::calcular_movimentacao_realizada($data_inicio, $data_fim, $projeto_id);
+        $movimentacao_prevista = self::calcular_movimentacao_prevista($data_inicio, $data_fim, $projeto_id);
         
         // Obter lançamentos realizados e previstos (apenas os que existem no banco)
-        $lancamentos_realizados = self::obter_lancamentos_realizados($data_inicio, $data_fim);
-        $lancamentos_previstos = self::obter_lancamentos_previstos($data_inicio, $data_fim);
+        $lancamentos_realizados = self::obter_lancamentos_realizados($data_inicio, $data_fim, $projeto_id);
+        $lancamentos_previstos = self::obter_lancamentos_previstos($data_inicio, $data_fim, $projeto_id);
         
         // Calcular evolução com previsões (apenas lançamentos reais)
-        $evolucao_diaria = self::calcular_evolucao_com_previsao($data_inicio, $data_fim, $saldo_inicial);
+        $evolucao_diaria = self::calcular_evolucao_com_previsao($data_inicio, $data_fim, $saldo_inicial, $projeto_id);
         
         $saldo_realizado = $saldo_inicial + $movimentacao_realizada['saldo'];
         $saldo_previsto = $saldo_realizado + $movimentacao_prevista['saldo'];
@@ -280,7 +289,7 @@ class GC_Relatorio {
     /**
      * Calcula movimentação de lançamentos já realizados
      */
-    private static function calcular_movimentacao_realizada($data_inicio, $data_fim) {
+    private static function calcular_movimentacao_realizada($data_inicio, $data_fim, $projeto_id) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_lancamentos';
@@ -292,7 +301,7 @@ class GC_Relatorio {
             "SELECT COALESCE(SUM(valor), 0) FROM $table_name 
              WHERE tipo = 'receita' 
              AND estado IN $estados_realizados
-             AND data_criacao BETWEEN %s AND %s",
+             AND data_criacao BETWEEN %s AND %s AND projeto_id = {$projeto_id}",
             $data_inicio, $data_fim
         ));
         
@@ -300,7 +309,7 @@ class GC_Relatorio {
             "SELECT COALESCE(SUM(valor), 0) FROM $table_name 
              WHERE tipo = 'despesa' 
              AND estado IN $estados_realizados
-             AND data_criacao BETWEEN %s AND %s",
+             AND data_criacao BETWEEN %s AND %s AND projeto_id = {$projeto_id}",
             $data_inicio, $data_fim
         ));
         
@@ -314,7 +323,7 @@ class GC_Relatorio {
     /**
      * Calcula movimentação de lançamentos previstos
      */
-    private static function calcular_movimentacao_prevista($data_inicio, $data_fim) {
+    private static function calcular_movimentacao_prevista($data_inicio, $data_fim, $projeto_id) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_lancamentos';
@@ -326,7 +335,7 @@ class GC_Relatorio {
             "SELECT COALESCE(SUM(valor), 0) FROM $table_name 
              WHERE tipo = 'receita' 
              AND estado IN $estados_previstos
-             AND data_criacao BETWEEN %s AND %s",
+             AND data_criacao BETWEEN %s AND %s AND projeto_id = {$projeto_id}",
             $data_inicio, $data_fim
         ));
         
@@ -334,7 +343,7 @@ class GC_Relatorio {
             "SELECT COALESCE(SUM(valor), 0) FROM $table_name 
              WHERE tipo = 'despesa' 
              AND estado IN $estados_previstos
-             AND data_criacao BETWEEN %s AND %s",
+             AND data_criacao BETWEEN %s AND %s AND projeto_id = {$projeto_id}",
             $data_inicio, $data_fim
         ));
         
@@ -348,8 +357,9 @@ class GC_Relatorio {
     /**
      * Obtém lançamentos realizados no período
      */
-    private static function obter_lancamentos_realizados($data_inicio, $data_fim) {
+    private static function obter_lancamentos_realizados($data_inicio, $data_fim, $projeto_id) {
         return GC_Lancamento::listar(array(
+            'projeto_id' => $projeto_id,
             'data_inicio' => $data_inicio,
             'data_fim' => $data_fim,
             'estados_realizados' => true,
@@ -360,8 +370,9 @@ class GC_Relatorio {
     /**
      * Obtém lançamentos previstos no período
      */
-    private static function obter_lancamentos_previstos($data_inicio, $data_fim) {
+    private static function obter_lancamentos_previstos($data_inicio, $data_fim, $projeto_id) {
         return GC_Lancamento::listar(array(
+            'projeto_id' => $projeto_id,
             'data_inicio' => $data_inicio,
             'data_fim' => $data_fim,
             'estado' => 'previsto',
@@ -372,7 +383,7 @@ class GC_Relatorio {
     /**
      * Calcula evolução diária incluindo previsões
      */
-    private static function calcular_evolucao_com_previsao($data_inicio, $data_fim, $saldo_inicial) {
+    private static function calcular_evolucao_com_previsao($data_inicio, $data_fim, $saldo_inicial, $projeto_id) {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'gc_lancamentos';
@@ -386,7 +397,7 @@ class GC_Relatorio {
                     SUM(valor) as valor_total,
                     COUNT(*) as quantidade
              FROM $table_name 
-             WHERE data_criacao BETWEEN %s AND %s
+             WHERE data_criacao BETWEEN %s AND %s AND projeto_id = {$projeto_id}
              GROUP BY DATE(data_criacao), tipo, estado
              ORDER BY data_criacao ASC",
             $data_inicio, $data_fim

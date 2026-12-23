@@ -8,6 +8,9 @@ $numero = isset($_GET['numero']) ? sanitize_text_field($_GET['numero']) : '';
 
 if ($action === 'ver' && !empty($numero)) {
     $lancamento = GC_Lancamento::obter_por_numero($numero);
+    if ($lancamento && !GC_Permissao::pode('ver', $lancamento->projeto_id)) {
+        $lancamento = null;
+    }
     if ($lancamento) {
         $contador_contestacoes = GC_Lancamento::contar_contestacoes($lancamento->id);
         $deve_mostrar_autoria = gc_deve_mostrar_autoria_publica($lancamento);
@@ -159,8 +162,8 @@ if ($action === 'ver' && !empty($numero)) {
                     // Estados que permitem gerar certificado
                     $estados_certificado = array('efetivado', 'confirmado', 'aceito', 'retificado_comunidade');
                     $user_id = get_current_user_id();
-                    $eh_autor = ($lancamento->autor_id == $user_id);
-                    $eh_admin = current_user_can('manage_options');
+                    $eh_autor = $user_id && $lancamento->autor_id == $user_id;
+                    $eh_admin = GC_Permissao::pode('administrar', $lancamento->projeto_id);
                     $pode_gerar = in_array($lancamento->estado, $estados_certificado) && 
                                 $lancamento->tipo === 'receita' && 
                                 ($eh_autor || $eh_admin);
@@ -235,7 +238,7 @@ if ($action === 'ver' && !empty($numero)) {
                     </button>
                 </div>
                 
-                <?php if (is_user_logged_in() && current_user_can('manage_options')): ?>
+                <?php if (GC_Permissao::pode('lancar_despesa', GC_Permissao::fundo_do_pedido(array()))): ?>
                 <div class="gc-opcao-card gc-opcao-despesa">
                     <div class="gc-opcao-icon">📝</div>
                     <h3><?php _e('Incluir Despesa', 'gestao-coletiva'); ?></h3>

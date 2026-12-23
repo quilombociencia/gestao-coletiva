@@ -1,12 +1,16 @@
 <?php
+$fundo_id = GC_Permissao::fundo_do_pedido($_GET);
+$pode_despesa = GC_Permissao::pode('lancar_despesa', $fundo_id);
 $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'receita';
 ?>
 
 <div class="wrap">
     <h1><?php _e('Criar Lançamento', 'gestao-coletiva'); ?></h1>
+    <?php GC_Permissao::seletor('gc-lancamentos', 'criar'); ?>
     
     <form id="gc-form-lancamento" method="post" enctype="multipart/form-data">
         <?php wp_nonce_field('gc_nonce', 'gc_nonce'); ?>
+        <input type="hidden" name="projeto_id" value="<?php echo $fundo_id; ?>">
         
         <table class="form-table">
             <tr>
@@ -18,9 +22,11 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
                         <option value="receita" <?php selected($tipo_default, 'receita'); ?>>
                             <?php _e('Inclusão de Fundos (Receita)', 'gestao-coletiva'); ?>
                         </option>
+                        <?php if ($pode_despesa): ?>
                         <option value="despesa" <?php selected($tipo_default, 'despesa'); ?>>
                             <?php _e('Inclusão de Despesa', 'gestao-coletiva'); ?>
                         </option>
+                        <?php endif; ?>
                     </select>
                 </td>
             </tr>
@@ -168,6 +174,7 @@ jQuery(document).ready(function($) {
             type: 'POST',
             data: {
                 action: 'gc_verificar_limite_anonimo',
+                projeto_id: <?php echo $fundo_id; ?>,
                 valor: valor,
                 nonce: gc_ajax.nonce
             },

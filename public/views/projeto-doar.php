@@ -25,15 +25,15 @@ if ($projeto->objetivo_financeiro && $projeto->objetivo_financeiro > 0) {
 }
 
 // Verificar se usuário pode contribuir
-$pode_contribuir = is_user_logged_in() && (
-    current_user_can('manage_options') || 
-    GC_Projeto::user_can('create', $projeto->id)
-);
+$pode_contribuir = GC_Permissao::pode('lancar_receita', $projeto->id);
+
+$limite_sem_identificacao = GC_Permissao::limite_sem_identificacao($projeto->id);
 
 // Obter doações recentes para mostrar apoiadores
-$doacoes_recentes = GC_Lancamento::get_by_project($projeto->id, [
+$doacoes_recentes = GC_Lancamento::listar([
+    'projeto_id' => $projeto->id,
     'tipo' => 'receita',
-    'estados' => ['efetivado', 'confirmado', 'aceito', 'retificado_comunidade'],
+    'estados_realizados' => true,
     'limit' => 10,
     'order' => 'data_criacao DESC'
 ]);
@@ -161,18 +161,29 @@ $doacoes_recentes = GC_Lancamento::get_by_project($projeto->id, [
                        class="gc-input gc-input-valor"
                        placeholder="0,00">
                 <small class="gc-help-text" id="gc_valor_help"></small>
+                <?php if (!is_user_logged_in()): ?>
+                <small class="gc-help-text">
+                    <?php echo $limite_sem_identificacao > 0
+                        ? esc_html(sprintf(__('Sem cadastro, até R$ %s. Acima disso:', 'gestao-coletiva'), number_format($limite_sem_identificacao, 2, ',', '.')))
+                        : esc_html__('Para contribuir com este projeto é preciso ter cadastro:', 'gestao-coletiva'); ?>
+                    <a href="<?php echo esc_url(wp_login_url(home_url('/projeto/' . $projeto->slug . '/doar/'))); ?>"><?php _e('entrar', 'gestao-coletiva'); ?></a><?php if (get_option('users_can_register')): ?>
+                    <?php _e('ou', 'gestao-coletiva'); ?> <a href="<?php echo esc_url(wp_registration_url()); ?>"><?php _e('cadastrar-se', 'gestao-coletiva'); ?></a><?php endif; ?>
+                </small>
+                <?php endif; ?>
             </div>
             
             <div class="gc-form-group">
                 <label for="descricao_doacao"><?php _e('Descrição da doação:', 'gestao-coletiva'); ?></label>
                 <input type="text" 
                        id="descricao_doacao" 
-                       name="descricao" 
+                       name="descricao_curta" 
+                       maxlength="255"
                        required
                        class="gc-input"
                        placeholder="<?php _e('Ex: Apoio ao projeto', 'gestao-coletiva'); ?>">
             </div>
             
+            <?php if (is_user_logged_in()): ?>
             <div class="gc-form-group">
                 <label for="recorrencia_doacao"><?php _e('Frequência:', 'gestao-coletiva'); ?></label>
                 <select id="recorrencia_doacao" name="recorrencia" class="gc-input">
@@ -182,10 +193,11 @@ $doacoes_recentes = GC_Lancamento::get_by_project($projeto->id, [
                     <option value="anual"><?php _e('Anual', 'gestao-coletiva'); ?></option>
                 </select>
             </div>
+            <?php endif; ?>
             
             <div class="gc-form-group">
                 <textarea id="detalhes_doacao" 
-                          name="detalhes" 
+                          name="descricao_detalhada" 
                           class="gc-textarea"
                           rows="3"
                           placeholder="<?php _e('Detalhes adicionais ou mensagem (opcional)', 'gestao-coletiva'); ?>"></textarea>
@@ -193,7 +205,7 @@ $doacoes_recentes = GC_Lancamento::get_by_project($projeto->id, [
             
             <div class="gc-form-group gc-checkbox-group" id="gc_anonimo_group" style="display: none;">
                 <label class="gc-checkbox-label">
-                    <input type="checkbox" id="doacao_anonima" name="anonima" value="1">
+                    <input type="checkbox" id="doacao_anonima" name="doacao_anonima" value="1">
                     <?php _e('Fazer doação anônima', 'gestao-coletiva'); ?>
                     <small class="gc-help-text"><?php _e('Seu nome não aparecerá nas listas públicas', 'gestao-coletiva'); ?></small>
                 </label>
@@ -205,7 +217,8 @@ $doacoes_recentes = GC_Lancamento::get_by_project($projeto->id, [
             
             <input type="hidden" name="projeto_id" value="<?php echo $projeto->id; ?>">
             <input type="hidden" name="action" value="gc_criar_lancamento">
-            <input type="hidden" name="nonce" value="<?php echo wp_create_nonce('gc_criar_lancamento'); ?>">
+            <input type="hidden" name="tipo" value="receita">
+            <input type="hidden" name="nonce" value="<?php echo wp_create_nonce('gc_nonce'); ?>">
         </form>
         
         <!-- Informações PIX -->
@@ -259,16 +272,8 @@ $doacoes_recentes = GC_Lancamento::get_by_project($projeto->id, [
     </div>
     <?php else: ?>
     <div class="gc-login-required">
-        <h2><?php _e('Login Necessário', 'gestao-coletiva'); ?></h2>
-        <p><?php _e('Para fazer uma doação, você precisa estar logado em sua conta.', 'gestao-coletiva'); ?></p>
-        <div class="gc-login-actions">
-            <a href="<?php echo wp_login_url(get_permalink()); ?>" class="gc-button gc-button-primary">
-                <?php _e('Fazer Login', 'gestao-coletiva'); ?>
-            </a>
-            <a href="<?php echo wp_registration_url(); ?>" class="gc-button gc-button-outline">
-                <?php _e('Criar Conta', 'gestao-coletiva'); ?>
-            </a>
-        </div>
+        <h2><?php _e('Fundo ainda não aberto', 'gestao-coletiva'); ?></h2>
+        <p><?php _e('Este fundo não está recebendo contribuições no momento.', 'gestao-coletiva'); ?></p>
     </div>
     <?php endif; ?>
     
@@ -813,14 +818,22 @@ function gcVerificarAnonimato(valor) {
     const grupo = document.getElementById('gc_anonimo_group');
     const helpText = document.getElementById('gc_valor_help');
     
-    if (valor <= 100) { // Exemplo de limite, será configurável
+    const limite = <?php echo wp_json_encode($limite_sem_identificacao); ?>;
+    const identificada = <?php echo is_user_logged_in() ? 'true' : 'false'; ?>;
+    
+    if (!identificada) {
+        helpText.textContent = valor > limite
+            ? '⚠️ Acima de R$ ' + limite.toFixed(2).replace('.', ',') + ' é preciso entrar na sua conta ou cadastrar-se'
+            : '';
+        helpText.style.color = '#b32d2e';
+    } else if (valor <= limite) {
         grupo.style.display = 'block';
         helpText.textContent = '💡 Esta doação pode ser marcada como anônima';
         helpText.style.color = '#28a745';
     } else {
         grupo.style.display = 'none';
         document.getElementById('doacao_anonima').checked = false;
-        helpText.textContent = '💡 Doações acima de R$ 100 são sempre identificadas';
+        helpText.textContent = '💡 Doações acima de R$ ' + limite.toFixed(2).replace('.', ',') + ' são sempre identificadas';
         helpText.style.color = '#666';
     }
 }
@@ -860,10 +873,10 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    alert('✅ Doação registrada com sucesso! Número: ' + data.data.numero);
+                    alert('✅ Doação registrada com sucesso! Número: ' + data.data.numero_unico);
                     
                     // Redirecionar para página de confirmação
-                    window.location.href = '<?php echo home_url('/projeto/' . $projeto->slug . '/lancamentos/'); ?>?numero=' + data.data.numero;
+                    window.location.href = '<?php echo home_url('/projeto/' . $projeto->slug . '/lancamentos/'); ?>?numero=' + data.data.numero_unico;
                 } else {
                     alert('❌ Erro: ' + data.data);
                 }
@@ -883,10 +896,10 @@ document.addEventListener('DOMContentLoaded', function() {
     if (campoValor) {
         campoValor.addEventListener('input', function() {
             const valor = parseFloat(this.value) || 0;
-            document.getElementById('gcValorPix').textContent = 'R$ ' + valor.toFixed(2).replace('.', ',');
             gcVerificarAnonimato(valor);
             
-            if (valor > 0) {
+            if (valor > 0 && document.getElementById('gcInfoPix')) {
+                document.getElementById('gcValorPix').textContent = 'R$ ' + valor.toFixed(2).replace('.', ',');
                 document.getElementById('gcInfoPix').style.display = 'block';
             }
         });

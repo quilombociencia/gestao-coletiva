@@ -880,12 +880,13 @@ jQuery(document).ready(function($) {
     }
     
     // Funções modais simplificadas para o painel
-    window.gc_abrir_modal_lancamento_simples = function(tipo) {
+    window.gc_abrir_modal_lancamento_simples = function(tipo, projetoId) {
         var titulo = tipo === 'receita' ? 'Fazer Doação' : 'Registrar Despesa';
         
         var html = '<h2>' + titulo + '</h2>';
         html += '<form id="gc-form-lancamento-publico">';
         html += '<input type="hidden" name="tipo" value="' + tipo + '">';
+        html += '<input type="hidden" name="projeto_id" value="' + (parseInt(projetoId, 10) || '') + '">';
         html += '<p><label>Descrição breve:<br>';
         html += '<input type="text" name="descricao_curta" required maxlength="255" style="width: 100%;"></label></p>';
         html += '<p><label>Descrição detalhada:<br>';
@@ -900,6 +901,7 @@ jQuery(document).ready(function($) {
                 type: 'POST',
                 data: {
                     action: 'gc_get_pix_info',
+                    projeto_id: parseInt(projetoId, 10) || '',
                     nonce: typeof gc_ajax !== 'undefined' ? gc_ajax.nonce : ''
                 },
                 success: function(response) {

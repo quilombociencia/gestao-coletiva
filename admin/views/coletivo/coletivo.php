@@ -198,8 +198,8 @@ if ($coletivo) {
                 <div class="gc-componente-info">
                     <h4><?php _e('Escola de Projetos (Moodle)', 'gestao-coletiva'); ?></h4>
                     <p><?php _e('Cursos e trilhas de aprendizagem online', 'gestao-coletiva'); ?></p>
-                    <?php if (current_user_can('manage_options')): ?>
-                    <a href="<?php echo admin_url('admin.php?page=gc-moodle'); ?>" class="button">
+                    <?php if (class_exists('QL_Scope') && current_user_can('manage_options')): ?>
+                    <a href="<?php echo esc_url(admin_url('admin.php?page=quilombo-lab-moodle')); ?>" class="button">
                         <?php _e('Configurar Integração', 'gestao-coletiva'); ?>
                     </a>
                     <?php endif; ?>
@@ -209,11 +209,11 @@ if ($coletivo) {
             <div class="gc-componente-item">
                 <div class="gc-componente-icon">📋</div>
                 <div class="gc-componente-info">
-                    <h4><?php _e('Laboratório de Projetos (Kanboard)', 'gestao-coletiva'); ?></h4>
+                    <h4><?php _e('Laboratório de Projetos', 'gestao-coletiva'); ?></h4>
                     <p><?php _e('Gestão colaborativa de projetos e tarefas', 'gestao-coletiva'); ?></p>
-                    <?php if (current_user_can('manage_options')): ?>
-                    <a href="<?php echo admin_url('admin.php?page=gc-kanboard'); ?>" class="button">
-                        <?php _e('Configurar Integração', 'gestao-coletiva'); ?>
+                    <?php if (class_exists('QL_Scope')): ?>
+                    <a href="<?php echo esc_url(admin_url('admin.php?page=quilombo-lab')); ?>" class="button">
+                        <?php _e('Abrir', 'gestao-coletiva'); ?>
                     </a>
                     <?php endif; ?>
                 </div>

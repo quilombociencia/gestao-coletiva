@@ -1,5 +1,6 @@
 <?php
-$filtros = array();
+$fundo_id = GC_Permissao::fundo_do_pedido($_GET);
+$filtros = array('projeto_id' => $fundo_id);
 if (isset($_GET['tipo']) && !empty($_GET['tipo'])) {
     $filtros['tipo'] = sanitize_text_field($_GET['tipo']);
 }
@@ -16,15 +17,18 @@ $lancamentos = GC_Lancamento::listar($filtros);
 <div class="wrap">
     <h1>
         <?php _e('Lançamentos', 'gestao-coletiva'); ?>
-        <a href="<?php echo admin_url('admin.php?page=gc-lancamentos&action=criar'); ?>" class="page-title-action">
+        <a href="<?php echo admin_url('admin.php?page=gc-lancamentos&action=criar&projeto_id=' . $fundo_id); ?>" class="page-title-action">
             <?php _e('Adicionar Novo', 'gestao-coletiva'); ?>
         </a>
     </h1>
+    
+    <?php GC_Permissao::seletor('gc-lancamentos'); ?>
     
     <!-- Filtros -->
     <div class="gc-filtros">
         <form method="get" class="gc-filtros-form">
             <input type="hidden" name="page" value="gc-lancamentos">
+            <input type="hidden" name="projeto_id" value="<?php echo $fundo_id; ?>">
             
             <select name="tipo">
                 <option value=""><?php _e('Todos os tipos', 'gestao-coletiva'); ?></option>
@@ -56,7 +60,7 @@ $lancamentos = GC_Lancamento::listar($filtros);
             </select>
             
             <?php submit_button(__('Filtrar', 'gestao-coletiva'), 'secondary', 'submit', false); ?>
-            <a href="<?php echo admin_url('admin.php?page=gc-lancamentos'); ?>" class="button">
+            <a href="<?php echo admin_url('admin.php?page=gc-lancamentos&projeto_id=' . $fundo_id); ?>" class="button">
                 <?php _e('Limpar', 'gestao-coletiva'); ?>
             </a>
         </form>
@@ -147,7 +151,7 @@ $lancamentos = GC_Lancamento::listar($filtros);
                         </button>
                     <?php endif; ?>
                     
-                    <?php if (current_user_can('manage_options') && $lancamento->estado == 'previsto'): ?>
+                    <?php if (GC_Lancamento::pode_efetivar($lancamento)): ?>
                         <button type="button" class="button button-small gc-atualizar-estado" 
                                 data-id="<?php echo $lancamento->id; ?>" 
                                 data-estado="efetivado">
@@ -163,7 +167,7 @@ $lancamentos = GC_Lancamento::listar($filtros);
     <div class="gc-empty-state">
         <h3><?php _e('Nenhum lançamento encontrado', 'gestao-coletiva'); ?></h3>
         <p><?php _e('Não há lançamentos que correspondam aos critérios selecionados.', 'gestao-coletiva'); ?></p>
-        <a href="<?php echo admin_url('admin.php?page=gc-lancamentos&action=criar'); ?>" class="button button-primary">
+        <a href="<?php echo admin_url('admin.php?page=gc-lancamentos&action=criar&projeto_id=' . $fundo_id); ?>" class="button button-primary">
             <?php _e('Criar Primeiro Lançamento', 'gestao-coletiva'); ?>
         </a>
     </div>

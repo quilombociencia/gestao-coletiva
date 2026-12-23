@@ -113,8 +113,8 @@ if (!empty($numero)) {
                             // Estados que permitem gerar certificado
                             $estados_certificado = array('efetivado', 'confirmado', 'aceito', 'retificado_comunidade');
                             $user_id = get_current_user_id();
-                            $eh_autor = ($lancamento->autor_id == $user_id);
-                            $eh_admin = current_user_can('manage_options');
+                            $eh_autor = $user_id && $lancamento->autor_id == $user_id;
+                            $eh_admin = GC_Permissao::pode('administrar', $lancamento->projeto_id);
                             $pode_gerar = in_array($lancamento->estado, $estados_certificado) && 
                                         $lancamento->tipo === 'receita' && 
                                         ($eh_autor || $eh_admin);

@@ -9,10 +9,7 @@ if (!$projeto) {
 }
 
 // Verificar se usuário pode contribuir
-$pode_contribuir = is_user_logged_in() && (
-    current_user_can('manage_options') || 
-    GC_Projeto::user_can('create', $projeto->id)
-);
+$pode_contribuir = GC_Permissao::pode('lancar_receita', $projeto->id);
 
 // Obter configurações do projeto
 $chave_pix = GC_Database::get_setting_by_project('chave_pix', $projeto->id);
@@ -33,7 +30,7 @@ $numero_busca = isset($_GET['numero']) ? sanitize_text_field($_GET['numero']) : 
 $lancamento_detalhado = null;
 
 if (!empty($numero_busca)) {
-    $lancamento_detalhado = GC_Lancamento::get_by_numero($numero_busca);
+    $lancamento_detalhado = GC_Lancamento::obter_por_numero($numero_busca);
     if (!$lancamento_detalhado || $lancamento_detalhado->projeto_id != $projeto->id) {
         $lancamento_detalhado = null;
     }
@@ -195,14 +192,14 @@ if (!empty($numero_busca)) {
     <div class="gc-section">
         <h3><?php _e('Novo Lançamento', 'gestao-coletiva'); ?></h3>
         <div class="gc-action-buttons">
-            <button onclick="gcAbrirFormularioDoacaoProjeto(<?php echo $projeto->id; ?>)" 
-                    class="gc-button gc-button-success">
+            <button type="button" data-tipo="receita" data-projeto-id="<?php echo $projeto->id; ?>"
+                    class="gc-button gc-button-success gc-btn-acao">
                 <?php _e('Registrar Doação', 'gestao-coletiva'); ?>
             </button>
             
-            <?php if (current_user_can('manage_options')): ?>
-                <button onclick="gcAbrirFormularioDespesaProjeto(<?php echo $projeto->id; ?>)" 
-                        class="gc-button gc-button-danger">
+            <?php if (GC_Permissao::pode('lancar_despesa', $projeto->id)): ?>
+                <button type="button" data-tipo="despesa" data-projeto-id="<?php echo $projeto->id; ?>"
+                        class="gc-button gc-button-danger gc-btn-acao">
                     <?php _e('Registrar Despesa', 'gestao-coletiva'); ?>
                 </button>
             <?php endif; ?>

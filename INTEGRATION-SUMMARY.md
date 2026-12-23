@@ -1,5 +1,7 @@
 # 🎯 Resumo das Implementações de Integração - Ecossistema Quilombo Ciência
 
+> **Documento histórico.** O Kanboard não faz mais parte do ecossistema: projetos e tarefas ficam no plugin Quilombo Laboratório. O que este texto diz sobre o Kanboard não vale mais.
+
 ## 📋 Status Geral da Implementação
 
 ✅ **CONCLUÍDO** - Sistema de Integrações v2.0.0 para o ecossistema completo do Quilombo Ciência

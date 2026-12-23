@@ -171,7 +171,7 @@ foreach ($projetos as $projeto) {
                             </a>
                             
                             <?php if (GC_Projeto::user_can('create', $projeto->id)): ?>
-                            <a href="#" class="gc-btn gc-btn-secondary gc-contribuir-projeto" data-projeto-id="<?php echo $projeto->id; ?>">
+                            <a href="<?php echo esc_url(home_url('/projeto/' . $projeto->slug . '/doar/')); ?>" class="gc-btn gc-btn-secondary" data-projeto-id="<?php echo $projeto->id; ?>">
                                 <?php _e('Contribuir', 'gestao-coletiva'); ?>
                             </a>
                             <?php endif; ?>

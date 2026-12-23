@@ -1,5 +1,7 @@
 # Análise de Viabilidade: Plugins Auxiliares
 
+> **Documento histórico.** O Kanboard não faz mais parte do ecossistema: projetos e tarefas ficam no plugin Quilombo Laboratório. O que este texto diz sobre o Kanboard não vale mais.
+
 ## Quilombo Ciência - Integração Completa entre Plataformas
 
 ### 📋 **Situação Atual**

@@ -6,6 +6,38 @@ if (!defined('ABSPATH')) {
 
 class GC_Database {
     
+    /** Aumentar quando a estrutura das tabelas mudar */
+    const ESQUEMA = 2;
+    
+    /**
+     * Criar o que faltar nas tabelas de quem já tinha o plugin instalado
+     */
+    public static function atualizar_esquema() {
+        if ((int) get_option('gc_esquema', 0) >= self::ESQUEMA) {
+            return;
+        }
+        
+        global $wpdb;
+        self::create_tables();
+        self::insert_default_settings();
+        self::atualizar_estrutura_lancamentos();
+        
+        $colunas = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_projetos LIKE 'ql_project_id'");
+        $efetivacao = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_lancamentos LIKE 'efetivado_por'");
+        
+        // Restos da sincronização antiga: hoje o Laboratório atualiza os fundos direto
+        wp_clear_scheduled_hook('gc_laboratorio_sync');
+        foreach (array('gc_integration_enabled', 'gc_integration_initial_fund_status', 'gc_lab_initial_sync_done', 'gc_lab_last_sync', 'gc_collective_fund_id', 'gc_webhook_urls', 'gc_webhook_secret', 'gc_moodle_webhook_url') as $opcao) {
+            delete_option($opcao);
+        }
+        
+        if ($colunas && $efetivacao) {
+            update_option('gc_esquema', self::ESQUEMA);
+        } else {
+            error_log('Gestão Coletiva: estrutura das tabelas incompleta: ' . $wpdb->last_error);
+        }
+    }
+    
     public static function create_tables() {
         global $wpdb;
         
@@ -31,6 +63,7 @@ class GC_Database {
             doacao_anonima boolean DEFAULT FALSE COMMENT 'Se a doação deve aparecer como anônima na view pública',
             data_criacao datetime NOT NULL,
             data_efetivacao datetime NULL,
+            efetivado_por int(11) NULL COMMENT 'Quem efetivou, nunca quem lançou',
             data_expiracao datetime NOT NULL,
             prazo_atual datetime NOT NULL,
             tipo_prazo enum('efetivacao', 'cancelamento', 'expiracao', 'resposta_contestacao', 'analise_resposta', 'publicacao_disputa', 'resolucao_disputa') NOT NULL,
@@ -117,46 +150,12 @@ class GC_Database {
             UNIQUE KEY chave_projeto (chave, projeto_id)
         ) $charset_collate;";
         
-        // Tabela de configuração do coletivo - NOVA v2.0.0
-        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_coletivo (
-            id int(11) NOT NULL AUTO_INCREMENT,
-            trilha_id int(11) NULL COMMENT 'ID da trilha escolhida para representar o coletivo',
-            projeto_id int(11) NOT NULL COMMENT 'ID do projeto do coletivo',
-            configurado_em datetime NOT NULL,
-            configurado_por int(11) NOT NULL COMMENT 'Usuário que configurou',
-            ativo boolean DEFAULT TRUE,
-            PRIMARY KEY (id),
-            KEY trilha_id (trilha_id),
-            KEY projeto_id (projeto_id)
-        ) $charset_collate;";
-        
-        // Tabela de trilhas (gerenciadas pelo Quilombo Laboratório) - NOVA v2.0.0
-        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_trilhas (
-            id int(11) NOT NULL AUTO_INCREMENT,
-            nome varchar(255) NOT NULL,
-            slug varchar(255) NOT NULL UNIQUE,
-            descricao text,
-            tipo enum('aprendizagem', 'pesquisa', 'criacao') NOT NULL,
-            status enum('rascunho', 'ativo', 'pausado', 'finalizado') DEFAULT 'ativo',
-            facilitador_id int(11) NULL COMMENT 'Usuário facilitador da trilha',
-            meta_participantes int(11) NULL,
-            data_criacao datetime NOT NULL,
-            data_atualizacao datetime NULL,
-            data_finalizacao datetime NULL,
-            configuracoes_json text NULL COMMENT 'Configurações específicas em JSON',
-            PRIMARY KEY (id),
-            KEY slug (slug),
-            KEY tipo (tipo),
-            KEY status (status),
-            KEY facilitador_id (facilitador_id)
-        ) $charset_collate;";
-        
         // Tabela de projetos (do coletivo ou criados por trilhas) - NOVA v2.0.0
         $tables[] = "CREATE TABLE {$wpdb->prefix}gc_projetos (
             id int(11) NOT NULL AUTO_INCREMENT,
             trilha_id int(11) NULL COMMENT 'ID da trilha origem (NULL = projeto manual)',
-            kanboard_project_id int(11) NULL COMMENT 'ID do projeto no Kanboard',
             wordpress_page_id int(11) NULL COMMENT 'ID da página no WordPress',
+            ql_project_id bigint(20) NULL COMMENT 'Projeto do Quilombo Lab a que o fundo pertence',
             slug varchar(100) NOT NULL UNIQUE,
             nome varchar(255) NOT NULL,
             descricao text,
@@ -174,9 +173,8 @@ class GC_Database {
             data_atualizacao datetime NOT NULL,
             PRIMARY KEY (id),
             KEY trilha_id (trilha_id),
-            KEY kanboard_project_id (kanboard_project_id),
             KEY wordpress_page_id (wordpress_page_id),
-            KEY slug (slug),
+            UNIQUE KEY ql_project_id (ql_project_id),
             KEY tipo (tipo),
             KEY status (status),
             KEY visibilidade (visibilidade),
@@ -281,7 +279,7 @@ class GC_Database {
         
         foreach ($default_settings as $setting) {
             $existing = $wpdb->get_var($wpdb->prepare(
-                "SELECT id FROM $table_name WHERE chave = %s",
+                "SELECT id FROM $table_name WHERE chave = %s AND projeto_id IS NULL",
                 $setting['chave']
             ));
             
@@ -297,8 +295,21 @@ class GC_Database {
         $table_name = $wpdb->prefix . 'gc_configuracoes';
         
         return $wpdb->get_var($wpdb->prepare(
-            "SELECT valor FROM $table_name WHERE chave = %s",
+            "SELECT valor FROM $table_name WHERE chave = %s AND projeto_id IS NULL",
             $key
+        ));
+    }
+    
+    /**
+     * Valor próprio do projeto, sem recorrer ao geral
+     */
+    public static function get_project_setting($key, $projeto_id) {
+        global $wpdb;
+        
+        return $wpdb->get_var($wpdb->prepare(
+            "SELECT valor FROM {$wpdb->prefix}gc_configuracoes WHERE chave = %s AND projeto_id = %d",
+            $key,
+            $projeto_id
         ));
     }
     
@@ -309,16 +320,16 @@ class GC_Database {
         
         // Verificar se a chave já existe
         $exists = $wpdb->get_var($wpdb->prepare(
-            "SELECT id FROM $table_name WHERE chave = %s",
+            "SELECT id FROM $table_name WHERE chave = %s AND projeto_id IS NULL",
             $key
         ));
         
         if ($exists) {
-            // Atualizar registro existente
+            // Só o valor geral: os projetos guardam os seus na mesma tabela
             return $wpdb->update(
                 $table_name,
                 array('valor' => $value),
-                array('chave' => $key)
+                array('id' => $exists)
             );
         } else {
             // Inserir novo registro
@@ -843,6 +854,14 @@ class GC_Database {
             $projeto_id = get_option('gc_projeto_padrao_id', 1);
         }
         
+        // A tela de configurações do projeto grava a chave PIX com nome próprio
+        if (in_array($key, array('chave_pix', 'nome_beneficiario_pix'), true)) {
+            $do_projeto = self::get_setting("projeto_{$projeto_id}_{$key}_projeto");
+            if ($do_projeto !== null && $do_projeto !== '') {
+                return $do_projeto;
+            }
+        }
+        
         // Primeiro, tentar configuração específica do projeto
         $valor = $wpdb->get_var($wpdb->prepare(
             "SELECT valor FROM $table_name WHERE chave = %s AND projeto_id = %d",
@@ -850,8 +869,8 @@ class GC_Database {
             $projeto_id
         ));
         
-        // Se não encontrou, tentar configuração global
-        if ($valor === null) {
+        // Se não encontrou ou está vazia, tentar configuração global
+        if ($valor === null || $valor === '') {
             $valor = $wpdb->get_var($wpdb->prepare(
                 "SELECT valor FROM $table_name WHERE chave = %s AND projeto_id IS NULL",
                 $key

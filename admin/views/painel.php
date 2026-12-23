@@ -37,7 +37,7 @@ if ($projeto_selecionado) {
     // Dados específicos do projeto
     $balanco_mes = GC_Lancamento::calcular_saldo_periodo($data_inicio, $data_fim, true, $projeto_selecionado->id);
     $lancamentos_recentes = GC_Lancamento::listar(array('limit' => 5, 'projeto_id' => $projeto_selecionado->id));
-    $contestacoes_pendentes = GC_Contestacao::obter_pendentes_por_usuario($projeto_selecionado->id);
+    $contestacoes_pendentes = GC_Contestacao::obter_pendentes_por_usuario(null, $projeto_selecionado->id);
     $resumo_projeto = GC_Projeto::get_financial_summary($projeto_selecionado->id);
 } else {
     // Dados consolidados de todos os projetos
@@ -442,50 +442,39 @@ if ($projeto_selecionado) {
                         <div class="gc-ecosystem-info">
                             <h4><?php _e('Moodle', 'gestao-coletiva'); ?></h4>
                             <p><?php _e('Escola de Projetos', 'gestao-coletiva'); ?></p>
-                            <span class="gc-ecosystem-status" id="moodle-status">
-                                ⏳ <?php _e('Verificando...', 'gestao-coletiva'); ?>
+                            <span class="gc-ecosystem-status">
+                                <?php echo class_exists('QL_Scope') ? esc_html__('Integrado pelo Quilombo Laboratório', 'gestao-coletiva') : esc_html__('Depende do Quilombo Laboratório', 'gestao-coletiva'); ?>
                             </span>
                         </div>
+                        <?php if (class_exists('QL_Scope') && current_user_can('manage_options')): ?>
                         <div class="gc-ecosystem-actions">
-                            <a href="<?php echo admin_url('admin.php?page=gc-moodle-integration'); ?>" class="button button-small">
+                            <a href="<?php echo esc_url(admin_url('admin.php?page=quilombo-lab-moodle')); ?>" class="button button-small">
                                 <?php _e('Configurar', 'gestao-coletiva'); ?>
                             </a>
                         </div>
+                        <?php endif; ?>
                     </div>
                     
-                    <!-- Kanboard Integration -->
-                    <div class="gc-ecosystem-item gc-kanboard-integration" id="gc-ecosystem-kanboard">
+                    <!-- Quilombo Laboratório -->
+                    <div class="gc-ecosystem-item gc-lab-integration" id="gc-ecosystem-lab">
                         <div class="gc-ecosystem-icon">
                             <span class="dashicons dashicons-portfolio"></span>
                         </div>
                         <div class="gc-ecosystem-info">
-                            <h4><?php _e('Kanboard', 'gestao-coletiva'); ?></h4>
+                            <h4><?php _e('Quilombo Laboratório', 'gestao-coletiva'); ?></h4>
                             <p><?php _e('Laboratório de Projetos', 'gestao-coletiva'); ?></p>
-                            <span class="gc-ecosystem-status" id="kanboard-status">
-                                ⏳ <?php _e('Verificando...', 'gestao-coletiva'); ?>
+                            <?php $lab_ativo = class_exists('QL_Scope'); ?>
+                            <span class="gc-ecosystem-status <?php echo $lab_ativo ? 'gc-status-active' : ''; ?>">
+                                <?php echo $lab_ativo ? '✅ ' . esc_html__('Ativo', 'gestao-coletiva') : esc_html__('Não instalado', 'gestao-coletiva'); ?>
                             </span>
                         </div>
                         <div class="gc-ecosystem-actions">
-                            <a href="<?php echo admin_url('admin.php?page=gc-kanboard-integration'); ?>" class="button button-small">
-                                <?php _e('Configurar', 'gestao-coletiva'); ?>
+                            <?php if ($lab_ativo): ?>
+                            <a href="<?php echo esc_url(admin_url('admin.php?page=quilombo-lab')); ?>" class="button button-small">
+                                <?php _e('Abrir', 'gestao-coletiva'); ?>
                             </a>
+                            <?php endif; ?>
                         </div>
-                    </div>
-                </div>
-                
-                <!-- Métricas do Ecossistema -->
-                <div class="gc-ecosystem-metrics">
-                    <div class="gc-metric-item">
-                        <span class="gc-metric-label"><?php _e('Projetos Sincronizados (Moodle):', 'gestao-coletiva'); ?></span>
-                        <span class="gc-metric-value" id="moodle-synced-projects">-</span>
-                    </div>
-                    <div class="gc-metric-item">
-                        <span class="gc-metric-label"><?php _e('Projetos Sincronizados (Kanboard):', 'gestao-coletiva'); ?></span>
-                        <span class="gc-metric-value" id="kanboard-synced-projects">-</span>
-                    </div>
-                    <div class="gc-metric-item">
-                        <span class="gc-metric-label"><?php _e('Última Sincronização:', 'gestao-coletiva'); ?></span>
-                        <span class="gc-metric-value" id="last-sync-time">-</span>
                     </div>
                 </div>
             </div>
@@ -548,75 +537,6 @@ jQuery(document).ready(function($) {
         
         window.location.href = url.toString();
     });
-    
-    // Verificar status das integrações do ecossistema
-    function loadEcosystemStatus() {
-        // Status Moodle
-        $.get(ajaxurl, {
-            action: 'gc_moodle_status',
-            nonce: '<?php echo wp_create_nonce('gc_admin_nonce'); ?>'
-        }).done(function(response) {
-            var $status = $('#moodle-status');
-            var $syncedProjects = $('#moodle-synced-projects');
-            
-            if (response.success && response.data) {
-                var data = response.data;
-                if (data.configured && data.connection) {
-                    $status.html('✅ <?php _e('Conectado', 'gestao-coletiva'); ?>').addClass('gc-status-connected');
-                    $syncedProjects.text(data.synced_projects || 0);
-                } else if (data.configured) {
-                    $status.html('⚠️ <?php _e('Configurado (sem conexão)', 'gestao-coletiva'); ?>').addClass('gc-status-warning');
-                    $syncedProjects.text('0');
-                } else {
-                    $status.html('❌ <?php _e('Não configurado', 'gestao-coletiva'); ?>').addClass('gc-status-error');
-                    $syncedProjects.text('0');
-                }
-                
-                // Atualizar última sincronização se houver
-                if (data.last_sync) {
-                    var lastSync = new Date(data.last_sync);
-                    $('#last-sync-time').text(lastSync.toLocaleString('pt-BR'));
-                }
-            } else {
-                $status.html('❓ <?php _e('Status indisponível', 'gestao-coletiva'); ?>').addClass('gc-status-unknown');
-            }
-        }).fail(function() {
-            $('#moodle-status').html('❌ <?php _e('Erro ao verificar', 'gestao-coletiva'); ?>').addClass('gc-status-error');
-        });
-        
-        // Status Kanboard
-        $.get(ajaxurl, {
-            action: 'gc_kanboard_status',
-            nonce: '<?php echo wp_create_nonce('gc_admin_nonce'); ?>'
-        }).done(function(response) {
-            var $status = $('#kanboard-status');
-            var $syncedProjects = $('#kanboard-synced-projects');
-            
-            if (response.success && response.data) {
-                var data = response.data;
-                if (data.configured && data.connection) {
-                    $status.html('✅ <?php _e('Conectado', 'gestao-coletiva'); ?>').addClass('gc-status-connected');
-                    $syncedProjects.text(data.synced_projects || 0);
-                } else if (data.configured) {
-                    $status.html('⚠️ <?php _e('Configurado (sem conexão)', 'gestao-coletiva'); ?>').addClass('gc-status-warning');
-                    $syncedProjects.text('0');
-                } else {
-                    $status.html('❌ <?php _e('Não configurado', 'gestao-coletiva'); ?>').addClass('gc-status-error');
-                    $syncedProjects.text('0');
-                }
-            } else {
-                $status.html('❓ <?php _e('Status indisponível', 'gestao-coletiva'); ?>').addClass('gc-status-unknown');
-            }
-        }).fail(function() {
-            $('#kanboard-status').html('❌ <?php _e('Erro ao verificar', 'gestao-coletiva'); ?>').addClass('gc-status-error');
-        });
-    }
-    
-    // Carregar status do ecossistema na inicialização
-    loadEcosystemStatus();
-    
-    // Atualizar status a cada 30 segundos
-    setInterval(loadEcosystemStatus, 30000);
 });
 </script>
 
@@ -837,7 +757,7 @@ jQuery(document).ready(function($) {
 
 .gc-wp-central .gc-ecosystem-icon { background: #0073aa; }
 .gc-moodle-integration .gc-ecosystem-icon { background: #f78627; }
-.gc-kanboard-integration .gc-ecosystem-icon { background: #d9534f; }
+.gc-lab-integration .gc-ecosystem-icon { background: #d9534f; }
 
 .gc-ecosystem-icon .dashicons {
     font-size: 24px;

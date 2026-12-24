@@ -3,7 +3,7 @@
  * Plugin Name: Gestão Coletiva
  * Plugin URI: https://github.com/quilombociencia/gestao-coletiva
  * Description: Plugin para gestão coletiva de recursos do projeto, permite a arrecadação, gestão e prestação de contas em tempo real. Desenvolvido com auxílio de IA Claude (Anthropic) como ferramenta de desenvolvimento.
- * Version: 2.4.0
+ * Version: 2.5.0
  * Author: Quilombo Ciência
  * License: GPL/GNU 3.0
  * Text Domain: gestao-coletiva
@@ -18,7 +18,7 @@ if (!defined('ABSPATH')) {
 // Define constants
 define('GC_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('GC_PLUGIN_PATH', plugin_dir_path(__FILE__));
-define('GC_VERSION', '2.4.0'); // manter igual a Version no cabeçalho
+define('GC_VERSION', '2.5.0'); // manter igual a Version no cabeçalho
 
 // Main plugin class
 class GestaoColetiva {
@@ -114,7 +114,8 @@ class GestaoColetiva {
             'includes/class-gc-compromisso.php',
             'includes/class-gc-contestacao.php',
             'includes/class-gc-relatorio.php',
-            'includes/class-gc-relatorio-elaborado.php'
+            'includes/class-gc-relatorio-elaborado.php',
+            'includes/class-gc-colaboracao.php'
         );
         
         $loaded_classes = array();
@@ -246,7 +247,7 @@ class GestaoColetiva {
     
     public function enqueue_admin_scripts($hook) {
         // Carregar scripts em todas as páginas do plugin
-        $plugin_pages = array('gestao-coletiva', 'gc-coletivo', 'gc-projetos', 'gc-lancamentos', 'gc-contestacoes', 'gc-relatorios', 'gc-configuracoes');
+        $plugin_pages = array('gestao-coletiva', 'gc-coletivo', 'gc-projetos', 'gc-lancamentos', 'gc-contestacoes', 'gc-relatorio', 'gc-configuracoes', 'gc-recursos', 'gc-colaboracao', 'gc-tarefas', 'gc-horas');
         
         $is_plugin_page = false;
         foreach ($plugin_pages as $page) {

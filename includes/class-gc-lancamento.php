@@ -646,9 +646,41 @@ class GC_Lancamento {
      */
     public static function pode_efetivar($lancamento) {
         return $lancamento->estado === 'previsto'
-            && !self::falta_comprovante($lancamento)
             && GC_Permissao::pode('efetivar', $lancamento->projeto_id)
-            && !self::participou_do_lancamento($lancamento, get_current_user_id());
+            && !self::impedimentos($lancamento);
+    }
+    
+    /**
+     * O que falta para um lançamento previsto ser efetivado, para quem veria o botão ou pode anexar o comprovante
+     *
+     * @return string[] comprovante, outra_pessoa
+     */
+    public static function impedimentos($lancamento) {
+        $pode_efetivar = GC_Permissao::pode('efetivar', $lancamento->projeto_id);
+        if ($lancamento->estado !== 'previsto' || (!$pode_efetivar && !self::eh_autor_ou_administra($lancamento))) {
+            return array();
+        }
+        
+        $impedimentos = array();
+        if (self::falta_comprovante($lancamento)) {
+            $impedimentos['comprovante'] = __('Falta o comprovante: sem ele, esta despesa não pode ser efetivada.', 'gestao-coletiva');
+        }
+        if ($pode_efetivar && self::participou_do_lancamento($lancamento, get_current_user_id())) {
+            $impedimentos['outra_pessoa'] = __('Você lançou ou alterou o valor: outra pessoa precisa efetivar.', 'gestao-coletiva');
+        }
+        return $impedimentos;
+    }
+    
+    /** Os impedimentos e, se for o caso, o caminho para anexar o comprovante */
+    public static function mostrar_impedimentos($lancamento) {
+        foreach (self::impedimentos($lancamento) as $qual => $texto) {
+            echo '<p class="description gc-impedimento">' . esc_html($texto);
+            if ($qual === 'comprovante' && self::pode_editar($lancamento->id)) {
+                echo ' <a href="' . esc_url(admin_url('admin.php?page=gc-lancamentos&action=editar&id=' . $lancamento->id . '#novos_anexos')) . '">'
+                    . esc_html__('Anexar comprovante', 'gestao-coletiva') . '</a>';
+            }
+            echo '</p>';
+        }
     }
     
     /**

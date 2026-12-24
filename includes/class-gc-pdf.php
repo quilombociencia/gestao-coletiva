@@ -178,7 +178,7 @@ class GC_Pdf extends TCPDF {
             $this->SetTextColor(29, 35, 39);
             $this->SetFont(self::FONTE, 'B', 12);
             $this->SetXY($x + 2, $y + 7);
-            $this->Cell($caixa - 4, 6, gc_valor_em_reais($item[1]), 0, 0, 'L', false, '', 1);
+            $this->Cell($caixa - 4, 6, GC_Relatorio_Elaborado::valor_do_resumo($item[1]), 0, 0, 'L', false, '', 1);
             if (!empty($item[2])) {
                 $this->SetTextColor(80, 87, 94);
                 $this->SetFont(self::FONTE, '', 7);

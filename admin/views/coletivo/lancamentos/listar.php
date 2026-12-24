@@ -172,7 +172,7 @@ $lancamentos = GC_Lancamento::listar($filtros);
                                 data-estado="efetivado">
                             <?php _e('Efetivar', 'gestao-coletiva'); ?>
                         </button>
-                    <?php endif; ?>
+                    <?php else: GC_Lancamento::mostrar_impedimentos($lancamento); endif; ?>
                 </td>
             </tr>
             <?php endforeach; ?>

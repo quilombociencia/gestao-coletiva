@@ -187,11 +187,7 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                         <button type="button" class="button gc-atualizar-estado" data-id="<?php echo $id; ?>" data-estado="efetivado">
                             <?php _e('Efetivar', 'gestao-coletiva'); ?>
                         </button>
-                    <?php elseif ($lancamento->estado == 'previsto' && GC_Lancamento::falta_comprovante($lancamento)): ?>
-                        <p class="description"><strong><?php _e('Falta o comprovante desta despesa: sem ele, não pode ser efetivada. Anexe em Editar Lançamento.', 'gestao-coletiva'); ?></strong></p>
-                    <?php elseif ($lancamento->estado == 'previsto' && GC_Permissao::pode('efetivar', $lancamento->projeto_id)): ?>
-                        <p class="description"><?php _e('Você lançou ou alterou este valor: outra pessoa precisa efetivá-lo.', 'gestao-coletiva'); ?></p>
-                    <?php endif; ?>
+                    <?php else: GC_Lancamento::mostrar_impedimentos($lancamento); endif; ?>
                     
                     <?php if ($lancamento->estado == 'previsto' && GC_Permissao::pode('administrar', $lancamento->projeto_id)): ?>
                         

@@ -12,6 +12,8 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ### Adicionado
 - Comprovante opcional ao registrar receitas, para quem entrou na conta
 - Envio de comprovantes no formulário das páginas públicas, e links para eles na página de lançamentos do projeto
+- Despesas podem ser previstas para outro dia: entram na previsão naquela data, e o prazo para efetivar conta a partir dela. Se forem efetivadas antes, passam para o dia da efetivação
+- O Laboratório pode manter prevista a despesa de uma tarefa, sem que ela expire
 
 ### Alterado
 - Comprovante obrigatório para despesas: sem ele, não são registradas, não podem ser editadas nem efetivadas. As que o Laboratório prevê ao concluir uma tarefa ficam previstas até alguém anexar

@@ -39,9 +39,12 @@ class GC_Lancamento {
         }
         
         if ($tipo === 'despesa') {
-            return GC_Permissao::pode('lancar_despesa', $projeto_id)
+            if (!GC_Permissao::pode('lancar_despesa', $projeto_id)) {
+                return new WP_Error('permission_denied', 'Você não tem permissão para lançar despesas neste fundo');
+            }
+            return empty($dados['aceita_data_passada']) || self::data_valida($dados['data_prevista'] ?? '')
                 ? true
-                : new WP_Error('permission_denied', 'Você não tem permissão para lançar despesas neste fundo');
+                : new WP_Error('invalid_date', 'A data do pagamento é inválida');
         }
         
         if (!GC_Permissao::pode('lancar_receita', $projeto_id)) {
@@ -184,7 +187,10 @@ class GC_Lancamento {
         }
         
         $hoje = current_time('Y-m-d');
-        $primeira = max($hoje, substr((string) ($dados['data_prevista'] ?? ''), 0, 10));
+        $primeira = substr((string) ($dados['data_prevista'] ?? ''), 0, 10);
+        if (empty($dados['aceita_data_passada'])) {
+            $primeira = max($hoje, $primeira);
+        }
         if (!DateTime::createFromFormat('!Y-m-d', $primeira)) {
             $primeira = $hoje;
         }
@@ -300,9 +306,10 @@ class GC_Lancamento {
         $data_expiracao = GC_Database::daqui_a("+{$prazo_efetivacao} hours");
         $data_criacao = current_time('mysql');
         
-        // Pagamento previsto para outro dia: entra na previsão naquela data, e o prazo conta a partir dela
+        // Pagamento previsto para outro dia: entra na previsão naquela data, e o prazo conta a partir dela.
+        // Data passada só quando alguém a escolheu: o prazo vencido de uma tarefa do Laboratório vale hoje
         if (!empty($dados['data_prevista'])) {
-            list($data_criacao, $data_expiracao) = self::datas_da_previsao($dados['data_prevista'], $projeto_id);
+            list($data_criacao, $data_expiracao) = self::datas_da_previsao($dados['data_prevista'], $projeto_id, !empty($dados['aceita_data_passada']));
         }
         
         // Uma receita pode ter entrado em um dia passado. Quem não tem conta só faz doações, que valem hoje
@@ -930,12 +937,12 @@ class GC_Lancamento {
             $update_data['doacao_anonima'] = $dados['doacao_anonima'] ? 1 : 0;
         }
         
-        $eh_receita = ($dados['tipo'] ?? $lancamento->tipo) === 'receita';
+        $data_escolhida = ($dados['tipo'] ?? $lancamento->tipo) === 'receita' || !empty($dados['aceita_data_passada']);
         if (array_key_exists('data_prevista', $dados) && $lancamento->estado === 'previsto' && !$em_serie) {
-            if ($eh_receita && ($dados['data_prevista'] === '' || !self::data_valida($dados['data_prevista']))) {
-                return new WP_Error('invalid_date', 'A data da receita é inválida');
+            if ($data_escolhida && ($dados['data_prevista'] === '' || !self::data_valida($dados['data_prevista']))) {
+                return new WP_Error('invalid_date', 'A data é inválida');
             }
-            list($update_data['data_criacao'], $update_data['data_expiracao']) = self::datas_da_previsao($dados['data_prevista'], $lancamento->projeto_id, $eh_receita);
+            list($update_data['data_criacao'], $update_data['data_expiracao']) = self::datas_da_previsao($dados['data_prevista'], $lancamento->projeto_id, $data_escolhida);
             $update_data['prazo_atual'] = $update_data['data_expiracao'];
             // A série segue a data do primeiro pagamento
             if ($recorrencia_final !== 'unica') {
@@ -969,7 +976,7 @@ class GC_Lancamento {
         
         // Só entra no histórico o que foi gravado
         $registrados = array('tipo', 'valor', 'valor_minimo', 'valor_maximo', 'descricao_curta', 'descricao_detalhada');
-        if ($eh_receita) {
+        if ($data_escolhida) {
             $registrados[] = 'data_criacao';
         }
         foreach ($registrados as $campo) {

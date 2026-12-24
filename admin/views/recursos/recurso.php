@@ -78,7 +78,7 @@ $fundo = $cuida ? GC_Projeto::get_by_id(GC_Recurso::fundo_do_dono($recurso->dono
     <?php GC_Recursos::abrir_formulario('custo', array('id' => $recurso->id)); ?>
         <label><?php _e('Custo de', 'gestao-coletiva'); ?> <select name="tipo_custo"><?php GC_Recursos::opcoes(array_diff_key(GC_Recurso::tipos_de_custo(), array('uso' => 1)), 'manutencao'); ?></select></label>
         <label><?php _e('Valor (R$)', 'gestao-coletiva'); ?> <input type="number" name="valor" min="0.01" step="0.01"></label>
-        <label><?php _e('Data prevista', 'gestao-coletiva'); ?> <input type="date" name="data" value="<?php echo esc_attr(current_time('Y-m-d')); ?>"></label>
+        <label><?php _e('Data do pagamento', 'gestao-coletiva'); ?> <input type="date" name="data" min="1990-01-01" max="2100-12-31" value="<?php echo esc_attr(current_time('Y-m-d')); ?>"></label>
         <label class="gc-largo"><?php _e('Descrição', 'gestao-coletiva'); ?> <input type="text" name="descricao" maxlength="150"></label>
         <label class="gc-largo"><?php _e('Ou o número de uma despesa que já está em Finanças', 'gestao-coletiva'); ?> <input type="text" name="numero" maxlength="20"></label>
         <p class="description gc-largo"><?php echo esc_html(sprintf(__('A despesa nova fica prevista no fundo %s. Outra pessoa a efetiva, com o comprovante.', 'gestao-coletiva'), $fundo ? $fundo->nome : '')); ?></p>

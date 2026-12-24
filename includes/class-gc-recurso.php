@@ -621,18 +621,19 @@ class GC_Recurso {
         
         $descricao = sanitize_text_field($dados['descricao'] ?? '');
         return self::lancar_despesa($recurso, $tipo, (float) ($dados['valor'] ?? 0), self::fundo_do_dono($recurso->dono_id),
-            self::tipos_de_custo()[$tipo] . ': ' . $recurso->nome . ($descricao !== '' ? ' (' . $descricao . ')' : ''), sanitize_text_field($dados['data'] ?? ''));
+            self::tipos_de_custo()[$tipo] . ': ' . $recurso->nome . ($descricao !== '' ? ' (' . $descricao . ')' : ''), sanitize_text_field($dados['data'] ?? ''), null, true);
     }
     
     /** @return int|WP_Error O lançamento */
-    public static function lancar_despesa($recurso, $tipo, $valor, $fundo_id, $descricao, $data, $reserva_id = null) {
+    public static function lancar_despesa($recurso, $tipo, $valor, $fundo_id, $descricao, $data, $reserva_id = null, $aceita_data_passada = false) {
         $lancamento_id = GC_Lancamento::criar(array(
             'tipo' => 'despesa',
             'projeto_id' => $fundo_id,
             'valor' => round($valor, 2),
             'descricao_curta' => mb_substr($descricao, 0, 255),
             'descricao_detalhada' => sprintf(__('Patrimônio %1$s: %2$s', 'gestao-coletiva'), $recurso->codigo, $recurso->nome),
-            'data_prevista' => $data
+            'data_prevista' => $data,
+            'aceita_data_passada' => $aceita_data_passada
         ));
         return is_wp_error($lancamento_id) ? $lancamento_id : self::ligar_custo($recurso->id, $tipo, (int) $lancamento_id, $reserva_id);
     }

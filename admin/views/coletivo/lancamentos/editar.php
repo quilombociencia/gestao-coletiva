@@ -98,8 +98,8 @@ $estimavel = $lancamento->tipo === 'despesa' && $lancamento->parcelas < 2 && ($l
                     <label for="data_prevista"><?php _e('Data do Pagamento', 'gestao-coletiva'); ?></label>
                 </th>
                 <td>
-                    <input type="date" name="data_prevista" id="data_prevista" value="<?php echo esc_attr(substr($lancamento->data_criacao, 0, 10)); ?>">
-                    <p class="description"><?php _e('Quando a despesa entra na previsão. Uma data passada vale como hoje.', 'gestao-coletiva'); ?></p>
+                    <input type="date" name="data_prevista" id="data_prevista" value="<?php echo esc_attr(substr($lancamento->data_criacao, 0, 10)); ?>" min="1990-01-01" max="2100-12-31" required>
+                    <p class="description"><?php _e('Quando a despesa foi ou deve ser paga. Pode ser uma data passada ou futura.', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
             <?php endif; ?>

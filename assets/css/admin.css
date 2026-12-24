@@ -985,3 +985,24 @@ label:has(input[name="valor"]) {
         max-height: 100px;
     }
 }
+/* Colaboração */
+.gc-caixa {
+    background: #fff;
+    border: 1px solid #dcdcde;
+    border-radius: 6px;
+    padding: 14px 16px;
+    margin: 0 0 12px;
+}
+.gc-em-andamento { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.gc-numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.gc-numeros span { display: block; color: #50575e; }
+.gc-numeros strong { font-size: 1.6em; line-height: 1.4; }
+.gc-dados { display: flex; flex-wrap: wrap; gap: 10px 32px; }
+.gc-dados dt { color: #50575e; }
+.gc-dados dd { margin: 0; font-weight: 600; }
+.gc-colaboracao .gc-num { text-align: right; white-space: nowrap; }
+.gc-colaboracao .gc-atrasada { color: #b32d2e; font-weight: 600; }
+.gc-colaboracao .gc-subtarefa { padding-left: 28px; }
+.gc-cronometro { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gc-rolagem { overflow-x: auto; }
+.gc-lista-tarefas { min-width: 900px; }

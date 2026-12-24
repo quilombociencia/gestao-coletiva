@@ -478,6 +478,11 @@ class GC_Relatorio_Elaborado {
         return gc_valor_em_reais($valor);
     }
     
+    /** Dinheiro vem como número; horas já vêm escritas */
+    public static function valor_do_resumo($valor) {
+        return is_numeric($valor) ? self::reais($valor) : $valor;
+    }
+    
     /** O relatório circula: vale o nome que qualquer pessoa veria no livro-caixa */
     private static function nome_publico($lancamento) {
         if (!gc_deve_mostrar_autoria_publica($lancamento)) {
@@ -487,7 +492,7 @@ class GC_Relatorio_Elaborado {
         return $autor ? $autor->display_name : __('Usuário removido', 'gestao-coletiva');
     }
     
-    private static function tabela($titulo, $colunas, $linhas, $rodape = null, $nota = '') {
+    public static function tabela($titulo, $colunas, $linhas, $rodape = null, $nota = '') {
         if (count($linhas) > self::MAXIMO_LINHAS) {
             $nota = trim($nota . ' ' . sprintf(
                 __('Mostrando %1$d de %2$d linhas. A lista completa está na exportação CSV.', 'gestao-coletiva'),
@@ -658,7 +663,7 @@ class GC_Relatorio_Elaborado {
                         <?php foreach ($bloco['itens'] as $item): ?>
                         <div>
                             <span><?php echo esc_html($item[0]); ?></span>
-                            <strong><?php echo esc_html(self::reais($item[1])); ?></strong>
+                            <strong><?php echo esc_html(self::valor_do_resumo($item[1])); ?></strong>
                             <?php if (!empty($item[2])): ?><small><?php echo esc_html($item[2]); ?></small><?php endif; ?>
                         </div>
                         <?php endforeach; ?>

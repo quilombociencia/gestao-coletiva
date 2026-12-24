@@ -7,6 +7,14 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.5.0] - 2026-12-23
+
+### Adicionado
+- Três seções: Finanças (as páginas que já existiam, nos mesmos endereços), Recursos (em construção) e Colaboração
+- Colaboração, com as tarefas e as horas do Quilombo Laboratório 1.9.0: painel, tarefas e subtarefas com estimado e efetivo, cronômetro, lançamento direto de horas e, na página de cada tarefa, os lançamentos ligados a ela
+- Relatório de horas, na tela, em PDF e em CSV: trabalho voluntário, remunerado por fora e remunerado pelo projeto, por pessoa, projeto e tarefa, e as ações realizadas
+- Quando o botão Efetivar não aparece em um lançamento previsto, a lista, o lançamento e a tarefa dizem o que falta, com o caminho para anexar o comprovante
+
 ## [2.4.0] - 2026-12-23
 
 ### Adicionado

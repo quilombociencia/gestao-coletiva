@@ -205,8 +205,8 @@ if ($action === 'ver' && !empty($numero)) {
                         </button>
                     <?php endif; ?>
                     
-                    <?php if (!empty($lancamento->anexos) && is_array($lancamento->anexos) && count($lancamento->anexos) > 0): ?>
-                        <button type="button" class="gc-btn gc-btn-outline gc-ver-anexos" data-anexos="<?php echo esc_attr(wp_json_encode($lancamento->anexos)); ?>">
+                    <?php if ($anexos = GC_Lancamento::anexos_visiveis($lancamento)): ?>
+                        <button type="button" class="gc-btn gc-btn-outline gc-ver-anexos" data-anexos="<?php echo esc_attr(wp_json_encode($anexos)); ?>">
                             <span class="gc-icon">📎</span>
                             <?php _e('Ver Anexos', 'gestao-coletiva'); ?>
                         </button>

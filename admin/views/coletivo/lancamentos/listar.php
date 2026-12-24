@@ -146,9 +146,9 @@ $lancamentos = GC_Lancamento::listar($filtros);
                         <?php _e('Ver', 'gestao-coletiva'); ?>
                     </a>
                     
-                    <?php if (!empty($lancamento->anexos) && is_array($lancamento->anexos) && count($lancamento->anexos) > 0): ?>
-                        <a href="<?php echo esc_url($lancamento->anexos[0]); ?>" target="_blank" class="button button-small" title="<?php echo count($lancamento->anexos) > 1 ? sprintf(__('%d anexos', 'gestao-coletiva'), count($lancamento->anexos)) : __('1 anexo', 'gestao-coletiva'); ?>">
-                            <?php _e('Anexos', 'gestao-coletiva'); ?> (<?php echo count($lancamento->anexos); ?>)
+                    <?php if ($anexos = GC_Lancamento::anexos_visiveis($lancamento)): ?>
+                        <a href="<?php echo esc_url($anexos[0]); ?>" target="_blank" class="button button-small" title="<?php echo count($anexos) > 1 ? sprintf(__('%d anexos', 'gestao-coletiva'), count($anexos)) : __('1 anexo', 'gestao-coletiva'); ?>">
+                            <?php _e('Anexos', 'gestao-coletiva'); ?> (<?php echo count($anexos); ?>)
                         </a>
                     <?php endif; ?>
                     

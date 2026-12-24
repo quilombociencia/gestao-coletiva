@@ -94,10 +94,10 @@ if (!empty($numero)) {
                                 <?php _e('Ver Detalhes Completos', 'gestao-coletiva'); ?>
                             </a>
                             
-                            <?php if (!empty($lancamento->anexos) && is_array($lancamento->anexos) && count($lancamento->anexos) > 0): ?>
+                            <?php if ($anexos = GC_Lancamento::anexos_visiveis($lancamento)): ?>
                                 <div class="gc-anexos-lista">
                                     <label><?php _e('Anexos:', 'gestao-coletiva'); ?></label>
-                                    <?php foreach ($lancamento->anexos as $index => $anexo): ?>
+                                    <?php foreach ($anexos as $index => $anexo): ?>
                                         <a href="<?php echo esc_url($anexo); ?>" target="_blank" class="button button-small">
                                             <?php printf(__('Anexo %d', 'gestao-coletiva'), $index + 1); ?>
                                         </a>

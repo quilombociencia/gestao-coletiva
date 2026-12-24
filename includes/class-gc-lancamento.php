@@ -373,6 +373,10 @@ class GC_Lancamento {
         }
         
         $dados = array('estado' => $novo_estado);
+        if ($novo_estado === 'efetivado' && self::falta_comprovante($lancamento)) {
+            return new WP_Error('receipt_required', 'Esta despesa não tem comprovante. Edite o lançamento e anexe um antes de efetivar.');
+        }
+        
         if ($novo_estado === 'efetivado') {
             $dados['data_efetivacao'] = current_time('mysql');
             $dados['efetivado_por'] = $user_id;
@@ -408,10 +412,19 @@ class GC_Lancamento {
     }
     
     /**
+     * Toda despesa precisa de comprovante. A que o Laboratório prevê ao concluir uma tarefa e as
+     * ocorrências de uma série nascem sem ele: ficam previstas até alguém anexar
+     */
+    public static function falta_comprovante($lancamento) {
+        return $lancamento->tipo === 'despesa' && empty($lancamento->anexos);
+    }
+    
+    /**
      * Pode efetivar agora: para mostrar o botão
      */
     public static function pode_efetivar($lancamento) {
         return $lancamento->estado === 'previsto'
+            && !self::falta_comprovante($lancamento)
             && GC_Permissao::pode('efetivar', $lancamento->projeto_id)
             && !self::participou_do_lancamento($lancamento, get_current_user_id());
     }
@@ -422,6 +435,21 @@ class GC_Lancamento {
     public static function eh_autor_ou_administra($lancamento, $user_id = null) {
         $user_id = $user_id === null ? get_current_user_id() : (int) $user_id;
         return $user_id && ((int) $lancamento->autor_id === $user_id || GC_Permissao::pode('administrar', $lancamento->projeto_id, $user_id));
+    }
+    
+    /**
+     * Comprovantes que a pessoa conectada pode abrir. Os de despesas são parte da prestação de contas;
+     * os de receitas trazem nome e banco de quem pagou, e ficam com quem lançou e quem cuida do fundo
+     */
+    public static function anexos_visiveis($lancamento) {
+        $anexos = is_array($lancamento->anexos) ? $lancamento->anexos : array();
+        
+        if ($lancamento->tipo === 'despesa' || self::eh_autor_ou_administra($lancamento)
+            || GC_Permissao::pode('efetivar', $lancamento->projeto_id)) {
+            return $anexos;
+        }
+        
+        return array();
     }
     
     /**
@@ -970,7 +998,8 @@ class GC_Lancamento {
             'data_expiracao' => $data_expiracao,
             'prazo_atual' => $data_expiracao,
             'tipo_prazo' => 'efetivacao',
-            'anexos' => $lancamento_original->anexos
+            // O comprovante de um pagamento não vale para o seguinte
+            'anexos' => null
         );
         
         $result = $wpdb->insert($table_name, $lancamento);

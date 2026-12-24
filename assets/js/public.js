@@ -98,7 +98,7 @@ jQuery(document).ready(function($) {
     $(document).on('click', '.gc-btn-acao, .gc-btn-contribuir', function() {
         var tipo = $(this).data('tipo');
         var projetoId = $(this).data('projeto-id') || '';
-        gc_abrir_modal_lancamento_simples(tipo, projetoId);
+        gc_abrir_modal_lancamento_simples(tipo, projetoId, $(this).hasClass('gc-btn-contribuir'));
     });
     
     $(document).on('click', '.gc-btn-ver-lancamento', function() {
@@ -115,10 +115,10 @@ jQuery(document).ready(function($) {
         
         submitBtn.prop('disabled', true).text('Enviando...');
         
-        var formData = form.serialize();
-        formData += '&action=gc_criar_lancamento';
+        var formData = new FormData(this);
+        formData.append('action', 'gc_criar_lancamento');
         if (typeof gc_ajax !== 'undefined') {
-            formData += '&nonce=' + gc_ajax.nonce;
+            formData.append('nonce', gc_ajax.nonce);
         }
         
         var ajaxUrl = typeof gc_ajax !== 'undefined' ? gc_ajax.ajax_url : '/wp-admin/admin-ajax.php';
@@ -127,6 +127,8 @@ jQuery(document).ready(function($) {
             url: ajaxUrl,
             type: 'POST',
             data: formData,
+            processData: false,
+            contentType: false,
             success: function(response) {
                 if (response.success) {
                     var lancamento = response.data;
@@ -920,8 +922,9 @@ jQuery(document).ready(function($) {
     }
     
     // Funções modais simplificadas para o painel
-    window.gc_abrir_modal_lancamento_simples = function(tipo, projetoId) {
-        var titulo = tipo === 'receita' ? 'Fazer Doação' : 'Registrar Despesa';
+    window.gc_abrir_modal_lancamento_simples = function(tipo, projetoId, doacao) {
+        // "Contribuir" é um convite à doação; os demais botões registram uma receita no livro-caixa
+        var titulo = tipo !== 'receita' ? 'Registrar Despesa' : (doacao ? 'Fazer Doação' : 'Registrar Receita');
         
         var html = '<h2>' + titulo + '</h2>';
         html += '<form id="gc-form-lancamento-publico">';
@@ -933,6 +936,17 @@ jQuery(document).ready(function($) {
         html += '<textarea name="descricao_detalhada" rows="4" style="width: 100%;"></textarea></label></p>';
         html += '<p><label>Valor (R$):<br>';
         html += '<input type="number" name="valor" min="0.01" step="0.01" required class="regular-text" style="width: 200px;"></label></p>';
+        
+        // Visitante não envia arquivos
+        if (typeof gc_ajax !== 'undefined' && gc_ajax.is_logged_in) {
+            html += '<p><label>Comprovante' + (tipo === 'despesa' ? '' : ' (opcional)') + ':<br>';
+            html += '<input type="file" name="anexos[]" multiple accept=".pdf,.jpg,.jpeg,.png,.gif"' + (tipo === 'despesa' ? ' required' : '') + '></label><br>';
+            html += '<small>PDF, JPG, PNG ou GIF; pode ser mais de um arquivo. ' + (tipo === 'despesa'
+                ? 'Qualquer pessoa que possa ver o fundo poderá abrir.'
+                : 'Só você e quem cuida do fundo podem abrir.') + '</small></p>';
+        } else if (tipo === 'receita') {
+            html += '<p><small>Para anexar um comprovante, entre na sua conta.</small></p>';
+        }
         
         if (tipo === 'receita') {
             // Buscar informações PIX via AJAX
@@ -953,15 +967,15 @@ jQuery(document).ready(function($) {
                     }
                     if (response.success && response.data.chave_pix) {
                         var pixHtml = '<div class="gc-instrucoes-pix">';
-                        pixHtml += '<h4>Instruções para Doação via PIX</h4>';
-                        pixHtml += '<p>Para confirmar sua doação, realize a transferência via PIX:</p>';
+                        pixHtml += '<h4>' + (doacao ? 'Instruções para Doação via PIX' : 'Recebimento via PIX') + '</h4>';
+                        pixHtml += '<p>' + (doacao ? 'Para confirmar sua doação, realize a transferência via PIX:' : 'Se o valor ainda não foi transferido, use estes dados:') + '</p>';
                         pixHtml += '<div style="background: #e8f5e8; border: 1px solid #4caf50; border-radius: 4px; padding: 15px; margin: 10px 0;">';
                         pixHtml += '<p><strong>Chave PIX:</strong> <span class="gc-chave-pix" style="font-family: monospace; background: #f1f1f1; padding: 2px 6px; border-radius: 3px; cursor: pointer;" title="Clique para copiar" data-copiar="' + gc_escapar(response.data.chave_pix) + '">' + gc_escapar(response.data.chave_pix) + '</span></p>';
                         if (response.data.nome_beneficiario) {
                             pixHtml += '<p><strong>Beneficiário:</strong> ' + gc_escapar(response.data.nome_beneficiario) + '</p>';
                         }
                         pixHtml += '</div>';
-                        pixHtml += '<p>Após fazer o PIX, seu lançamento ficará "Previsto" até ser confirmado.</p>';
+                        pixHtml += '<p>O lançamento fica "Previsto" até o recebimento ser confirmado.</p>';
                         pixHtml += '</div>';
                         
                         $('.gc-modal .gc-instrucoes-pix').remove();

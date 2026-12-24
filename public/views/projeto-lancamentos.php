@@ -159,6 +159,15 @@ if (!empty($numero_busca)) {
                                 </div>
                             <?php endif; ?>
                             
+                            <?php if ($anexos = GC_Lancamento::anexos_visiveis($lancamento_detalhado)): ?>
+                                <div class="gc-detail-item">
+                                    <strong><?php _e('Comprovantes:', 'gestao-coletiva'); ?></strong>
+                                    <?php foreach ($anexos as $indice => $anexo): ?>
+                                        <a href="<?php echo esc_url($anexo); ?>" target="_blank" rel="noopener"><?php printf(esc_html__('Comprovante %d', 'gestao-coletiva'), $indice + 1); ?></a>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php endif; ?>
+                            
                             <?php if (!empty($lancamento_detalhado->descricao_detalhada)): ?>
                                 <div class="gc-detail-item gc-detail-full">
                                     <strong><?php _e('Detalhes:', 'gestao-coletiva'); ?></strong>
@@ -221,7 +230,7 @@ if (!empty($numero_busca)) {
         <div class="gc-action-buttons">
             <button type="button" data-tipo="receita" data-projeto-id="<?php echo $projeto->id; ?>"
                     class="gc-button gc-button-success gc-btn-acao">
-                <?php _e('Registrar Doação', 'gestao-coletiva'); ?>
+                <?php _e('Registrar Receita', 'gestao-coletiva'); ?>
             </button>
             
             <?php if (GC_Permissao::pode('lancar_despesa', $projeto->id)): ?>
@@ -235,7 +244,7 @@ if (!empty($numero_busca)) {
         <!-- Informações PIX se disponível -->
         <?php if (!empty($chave_pix)): ?>
         <div class="gc-pix-info">
-            <h4><?php _e('Para doações via PIX:', 'gestao-coletiva'); ?></h4>
+            <h4><?php _e('Recebimento via PIX:', 'gestao-coletiva'); ?></h4>
             <?php GC_Projeto::mostrar_aviso_pix_coletivo($projeto->id); ?>
             <div class="gc-pix-details">
                 <div class="gc-pix-item">
@@ -253,7 +262,7 @@ if (!empty($numero_busca)) {
                 <?php endif; ?>
             </div>
             <p class="gc-pix-instrucao">
-                <?php _e('Após fazer o PIX, registre sua doação acima para acompanhar a verificação.', 'gestao-coletiva'); ?>
+                <?php _e('Após fazer o PIX, registre a receita acima para acompanhar a verificação.', 'gestao-coletiva'); ?>
             </p>
         </div>
         <?php endif; ?>

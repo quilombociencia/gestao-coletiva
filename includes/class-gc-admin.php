@@ -260,56 +260,24 @@ class GC_Admin {
             set_transient($chave, $feitas + 1, HOUR_IN_SECONDS);
         }
         
-        // Processar anexos se houver
-        if (isset($_FILES['anexos']) && is_array($_FILES['anexos']['name'])) {
-            
-            // Incluir biblioteca de upload do WordPress
-            if (!function_exists('wp_handle_upload')) {
-                require_once(ABSPATH . 'wp-admin/includes/file.php');
-            }
-            
-            $anexos_urls = array();
-            
-            for ($i = 0; $i < count($_FILES['anexos']['name']); $i++) {
-                if ($_FILES['anexos']['error'][$i] === 0) {
-                    // Preparar array de arquivo individual para wp_handle_upload
-                    $arquivo = array(
-                        'name' => $_FILES['anexos']['name'][$i],
-                        'type' => $_FILES['anexos']['type'][$i],
-                        'tmp_name' => $_FILES['anexos']['tmp_name'][$i],
-                        'error' => $_FILES['anexos']['error'][$i],
-                        'size' => $_FILES['anexos']['size'][$i]
-                    );
-                    
-                    $upload = wp_handle_upload($arquivo, array(
-                        'test_form' => false,
-                        'mimes' => array(
-                            'pdf' => 'application/pdf',
-                            'jpg|jpeg' => 'image/jpeg',
-                            'png' => 'image/png',
-                            'gif' => 'image/gif'
-                        ),
-                        'unique_filename_callback' => function($dir, $name, $ext) {
-                            return 'gc_' . time() . '_' . wp_generate_uuid4() . $ext;
-                        }
-                    ));
-                    
-                    if ($upload && !isset($upload['error'])) {
-                        $anexos_urls[] = $upload['url'];
-                    } else {
-                    }
-                }
-            }
-            
-            if (!empty($anexos_urls)) {
-                $dados['anexos'] = $anexos_urls;
-            }
+        $comprovantes = $this->receber_comprovantes('anexos');
+        if (is_wp_error($comprovantes)) {
+            wp_send_json_error($comprovantes->get_error_message());
+            return;
         }
+        
+        // Vale para quem registra; a despesa que o Laboratório prevê ao concluir uma tarefa ainda não tem comprovante, e não pode ser efetivada até ter
+        if ($tipo === 'despesa' && !$comprovantes) {
+            wp_send_json_error(__('Anexe o comprovante da despesa: PDF, JPG, PNG ou GIF.', 'gestao-coletiva'));
+            return;
+        }
+        $dados['anexos'] = $comprovantes ? array_column($comprovantes, 'url') : null;
         
         try {
             $resultado = GC_Lancamento::criar($dados);
             
             if (is_wp_error($resultado)) {
+                $this->descartar_comprovantes($comprovantes);
                 wp_send_json_error($resultado->get_error_message());
             } else {
                 $lancamento = GC_Lancamento::obter($resultado);
@@ -325,6 +293,65 @@ class GC_Admin {
         } catch (Exception $e) {
             error_log('Gestão Coletiva - Exceção ao criar lançamento: ' . $e->getMessage());
             wp_send_json_error(__('Erro ao criar lançamento', 'gestao-coletiva') . ': ' . $e->getMessage());
+        }
+    }
+    
+    /**
+     * Guarda os arquivos enviados. Se um for recusado, nenhum fica: a pessoa precisa saber
+     * que o lançamento não foi salvo, em vez de descobrir depois que falta o comprovante
+     *
+     * @return array|WP_Error Lista com 'url' e 'file' de cada arquivo
+     */
+    private function receber_comprovantes($campo) {
+        $guardados = array();
+        if (!isset($_FILES[$campo]['name']) || !is_array($_FILES[$campo]['name'])) {
+            return $guardados;
+        }
+        
+        if (!function_exists('wp_handle_upload')) {
+            require_once(ABSPATH . 'wp-admin/includes/file.php');
+        }
+        
+        foreach ($_FILES[$campo]['name'] as $i => $nome) {
+            if ((int) $_FILES[$campo]['error'][$i] === UPLOAD_ERR_NO_FILE) {
+                continue;
+            }
+            
+            $arquivo = array();
+            foreach (array('name', 'type', 'tmp_name', 'error', 'size') as $parte) {
+                $arquivo[$parte] = $_FILES[$campo][$parte][$i];
+            }
+            
+            $upload = wp_handle_upload($arquivo, array(
+                'test_form' => false,
+                'mimes' => array(
+                    'pdf' => 'application/pdf',
+                    'jpg|jpeg' => 'image/jpeg',
+                    'png' => 'image/png',
+                    'gif' => 'image/gif'
+                ),
+                'unique_filename_callback' => function($dir, $name, $ext) {
+                    return 'gc_' . time() . '_' . wp_generate_uuid4() . $ext;
+                }
+            ));
+            
+            if (!$upload || isset($upload['error'])) {
+                $this->descartar_comprovantes($guardados);
+                return new WP_Error('invalid_file', sprintf(
+                    __('O arquivo "%1$s" não foi aceito: %2$s Nada foi salvo.', 'gestao-coletiva'),
+                    sanitize_file_name($nome),
+                    $upload['error'] ?? ''
+                ));
+            }
+            $guardados[] = $upload;
+        }
+        
+        return $guardados;
+    }
+    
+    private function descartar_comprovantes($comprovantes) {
+        foreach ($comprovantes as $comprovante) {
+            wp_delete_file($comprovante['file']);
         }
     }
     
@@ -398,44 +425,16 @@ class GC_Admin {
         // Reindexar array
         $anexos_atuais = array_values($anexos_atuais);
         
-        // Processar novos anexos
-        if (isset($_FILES['novos_anexos']) && is_array($_FILES['novos_anexos']['name'])) {
-            
-            // Incluir biblioteca de upload do WordPress
-            if (!function_exists('wp_handle_upload')) {
-                require_once(ABSPATH . 'wp-admin/includes/file.php');
-            }
-            
-            for ($i = 0; $i < count($_FILES['novos_anexos']['name']); $i++) {
-                if ($_FILES['novos_anexos']['error'][$i] === 0) {
-                    // Preparar array de arquivo individual para wp_handle_upload
-                    $arquivo = array(
-                        'name' => $_FILES['novos_anexos']['name'][$i],
-                        'type' => $_FILES['novos_anexos']['type'][$i],
-                        'tmp_name' => $_FILES['novos_anexos']['tmp_name'][$i],
-                        'error' => $_FILES['novos_anexos']['error'][$i],
-                        'size' => $_FILES['novos_anexos']['size'][$i]
-                    );
-                    
-                    $upload = wp_handle_upload($arquivo, array(
-                        'test_form' => false,
-                        'mimes' => array(
-                            'pdf' => 'application/pdf',
-                            'jpg|jpeg' => 'image/jpeg',
-                            'png' => 'image/png',
-                            'gif' => 'image/gif'
-                        ),
-                        'unique_filename_callback' => function($dir, $name, $ext) {
-                            return 'gc_' . time() . '_' . wp_generate_uuid4() . $ext;
-                        }
-                    ));
-                    
-                    if ($upload && !isset($upload['error'])) {
-                        $anexos_atuais[] = $upload['url'];
-                    } else {
-                    }
-                }
-            }
+        $comprovantes = $this->receber_comprovantes('novos_anexos');
+        if (is_wp_error($comprovantes)) {
+            wp_send_json_error($comprovantes->get_error_message());
+            return;
+        }
+        $anexos_atuais = array_merge($anexos_atuais, array_column($comprovantes, 'url'));
+        
+        if ($dados_atualizacao['tipo'] === 'despesa' && !$anexos_atuais) {
+            wp_send_json_error(__('A despesa precisa de pelo menos um comprovante. Nada foi salvo.', 'gestao-coletiva'));
+            return;
         }
         
         // Atualizar anexos se houver
@@ -449,6 +448,7 @@ class GC_Admin {
             $resultado = GC_Lancamento::atualizar($lancamento_id, $dados_atualizacao);
             
             if (is_wp_error($resultado)) {
+                $this->descartar_comprovantes($comprovantes);
                 wp_send_json_error($resultado->get_error_message());
             } else {
                 wp_send_json_success(array(
@@ -936,7 +936,7 @@ class GC_Admin {
                 'descricao_detalhada' => $lancamento->descricao_detalhada,
                 'data_criacao' => $lancamento->data_criacao,
                 'data_efetivacao' => $lancamento->data_efetivacao,
-                'anexos' => $lancamento->anexos,
+                'anexos' => GC_Lancamento::anexos_visiveis($lancamento),
                 'recorrencia' => $lancamento->recorrencia,
                 'recorrencia_ativa' => $lancamento->recorrencia_ativa,
                 'pode_gerar_certificado' => $pode_gerar_certificado,

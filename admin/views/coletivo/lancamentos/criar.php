@@ -91,13 +91,13 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
                 </td>
             </tr>
             
-            <tr id="tr-anexos" style="display: none;">
+            <tr id="tr-anexos">
                 <th scope="row">
                     <label for="anexos"><?php _e('Comprovantes', 'gestao-coletiva'); ?></label>
                 </th>
                 <td>
                     <input type="file" name="anexos[]" id="anexos" multiple accept=".pdf,.jpg,.jpeg,.png,.gif">
-                    <p class="description"><?php _e('Anexe comprovantes da despesa (PDF, JPG, PNG - múltiplos arquivos permitidos)', 'gestao-coletiva'); ?></p>
+                    <p class="description"><span id="gc-ajuda-anexos"></span> <?php _e('PDF, JPG, PNG ou GIF; pode ser mais de um arquivo.', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
         </table>
@@ -143,12 +143,15 @@ jQuery(document).ready(function($) {
     $('#tipo').on('change', function() {
         var tipo = $(this).val();
         
+        $('#anexos').prop('required', tipo === 'despesa');
+        $('#gc-ajuda-anexos').text(tipo === 'despesa'
+            ? <?php echo wp_json_encode(__('Obrigatório para despesas. Qualquer pessoa que possa ver o fundo poderá abrir.', 'gestao-coletiva')); ?>
+            : <?php echo wp_json_encode(__('Opcional. Só quem registrou e quem cuida do fundo podem abrir.', 'gestao-coletiva')); ?>);
+        
         if (tipo === 'despesa') {
-            $('#tr-anexos').show();
             $('#tr-doacao-anonima').hide();
             $('#instrucoes-doacao').hide();
         } else {
-            $('#tr-anexos').hide();
             $('#tr-doacao-anonima').show();
             $('#instrucoes-doacao').show();
             verificarLimiteAnonimo();

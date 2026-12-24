@@ -109,6 +109,12 @@ class GC_Lancamento {
         
         $prazo_efetivacao = intval(GC_Database::get_setting_by_project('prazo_efetivacao_horas', $projeto_id));
         $data_expiracao = GC_Database::daqui_a("+{$prazo_efetivacao} hours");
+        $data_criacao = current_time('mysql');
+        
+        // Pagamento previsto para outro dia: entra na previsão naquela data, e o prazo conta a partir dela
+        if (!empty($dados['data_prevista'])) {
+            list($data_criacao, $data_expiracao) = self::datas_da_previsao($dados['data_prevista'], $projeto_id);
+        }
         
         $recorrencia = isset($dados['recorrencia']) ? sanitize_text_field($dados['recorrencia']) : 'unica';
         $data_proxima_recorrencia = null;
@@ -150,7 +156,7 @@ class GC_Lancamento {
             'estado' => 'previsto',
             'autor_id' => $autor_id,
             'doacao_anonima' => $doacao_anonima ? 1 : 0,
-            'data_criacao' => current_time('mysql'),
+            'data_criacao' => $data_criacao,
             'data_expiracao' => $data_expiracao,
             'prazo_atual' => $data_expiracao,
             'tipo_prazo' => 'efetivacao',
@@ -169,6 +175,17 @@ class GC_Lancamento {
         }
         
         return $id;
+    }
+    
+    /**
+     * Data do lançamento e fim do prazo para efetivar. Vazia ou passada, vale agora
+     */
+    private static function datas_da_previsao($data_prevista, $projeto_id) {
+        $dia = substr((string) $data_prevista, 0, 10);
+        $data = $dia > current_time('Y-m-d') && DateTime::createFromFormat('!Y-m-d', $dia) ? "$dia 12:00:00" : current_time('mysql');
+        $prazo = intval(GC_Database::get_setting_by_project('prazo_efetivacao_horas', $projeto_id));
+        
+        return array($data, (new DateTime($data))->modify("+{$prazo} hours")->format('Y-m-d H:i:s'));
     }
     
     private static function erro_sem_aceite() {
@@ -373,8 +390,16 @@ class GC_Lancamento {
         }
         
         $dados = array('estado' => $novo_estado);
+        if ($novo_estado === 'efetivado' && self::falta_comprovante($lancamento)) {
+            return new WP_Error('receipt_required', 'Esta despesa não tem comprovante. Edite o lançamento e anexe um antes de efetivar.');
+        }
+        
         if ($novo_estado === 'efetivado') {
             $dados['data_efetivacao'] = current_time('mysql');
+            // Pago antes do dia previsto: o que já aconteceu não fica no futuro
+            if ($lancamento->data_criacao > $dados['data_efetivacao']) {
+                $dados['data_criacao'] = $dados['data_efetivacao'];
+            }
             $dados['efetivado_por'] = $user_id;
         }
         
@@ -408,10 +433,19 @@ class GC_Lancamento {
     }
     
     /**
+     * Toda despesa precisa de comprovante. A que o Laboratório prevê ao concluir uma tarefa e as
+     * ocorrências de uma série nascem sem ele: ficam previstas até alguém anexar
+     */
+    public static function falta_comprovante($lancamento) {
+        return $lancamento->tipo === 'despesa' && empty($lancamento->anexos);
+    }
+    
+    /**
      * Pode efetivar agora: para mostrar o botão
      */
     public static function pode_efetivar($lancamento) {
         return $lancamento->estado === 'previsto'
+            && !self::falta_comprovante($lancamento)
             && GC_Permissao::pode('efetivar', $lancamento->projeto_id)
             && !self::participou_do_lancamento($lancamento, get_current_user_id());
     }
@@ -422,6 +456,21 @@ class GC_Lancamento {
     public static function eh_autor_ou_administra($lancamento, $user_id = null) {
         $user_id = $user_id === null ? get_current_user_id() : (int) $user_id;
         return $user_id && ((int) $lancamento->autor_id === $user_id || GC_Permissao::pode('administrar', $lancamento->projeto_id, $user_id));
+    }
+    
+    /**
+     * Comprovantes que a pessoa conectada pode abrir. Os de despesas são parte da prestação de contas;
+     * os de receitas trazem nome e banco de quem pagou, e ficam com quem lançou e quem cuida do fundo
+     */
+    public static function anexos_visiveis($lancamento) {
+        $anexos = is_array($lancamento->anexos) ? $lancamento->anexos : array();
+        
+        if ($lancamento->tipo === 'despesa' || self::eh_autor_ou_administra($lancamento)
+            || GC_Permissao::pode('efetivar', $lancamento->projeto_id)) {
+            return $anexos;
+        }
+        
+        return array();
     }
     
     /**
@@ -588,6 +637,11 @@ class GC_Lancamento {
             $update_data['doacao_anonima'] = $dados['doacao_anonima'] ? 1 : 0;
         }
         
+        if (array_key_exists('data_prevista', $dados) && $lancamento->estado === 'previsto' && !self::tem_serie($lancamento)) {
+            list($update_data['data_criacao'], $update_data['data_expiracao']) = self::datas_da_previsao($dados['data_prevista'], $lancamento->projeto_id);
+            $update_data['prazo_atual'] = $update_data['data_expiracao'];
+        }
+        
         if (array_key_exists('anexos', $dados)) {
             $update_data['anexos'] = $dados['anexos'] ? json_encode(array_values($dados['anexos'])) : null;
         }
@@ -750,7 +804,10 @@ class GC_Lancamento {
         foreach ($vencidos as $lancamento) {
             switch ($lancamento->estado) {
                 case 'previsto':
-                    self::atualizar_estado($lancamento->id, 'expirado');
+                    // O Laboratório mantém a despesa prevista enquanto a tarefa dela existir
+                    if (apply_filters('gc_lancamento_expira', true, (int) $lancamento->id)) {
+                        self::atualizar_estado($lancamento->id, 'expirado');
+                    }
                     break;
                     
                 case 'em_contestacao':
@@ -970,7 +1027,8 @@ class GC_Lancamento {
             'data_expiracao' => $data_expiracao,
             'prazo_atual' => $data_expiracao,
             'tipo_prazo' => 'efetivacao',
-            'anexos' => $lancamento_original->anexos
+            // O comprovante de um pagamento não vale para o seguinte
+            'anexos' => null
         );
         
         $result = $wpdb->insert($table_name, $lancamento);

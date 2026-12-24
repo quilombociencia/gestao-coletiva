@@ -162,7 +162,7 @@ $tem_serie = GC_Lancamento::tem_serie($lancamento);
                 </th>
                 <td>
                     <input type="file" name="novos_anexos[]" id="novos_anexos" multiple accept=".pdf,.jpg,.jpeg,.png,.gif">
-                    <p class="description"><?php _e('Selecione novos arquivos para anexar (PDF, JPG, PNG - múltiplos arquivos permitidos)', 'gestao-coletiva'); ?></p>
+                    <p class="description"><?php _e('Selecione novos arquivos para anexar (PDF, JPG, PNG ou GIF; pode ser mais de um). A despesa precisa de pelo menos um comprovante.', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
             

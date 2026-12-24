@@ -7,6 +7,23 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.3.0] - 2026-12-23
+
+### Adicionado
+- Comprovante opcional ao registrar receitas, para quem entrou na conta
+- Envio de comprovantes no formulário das páginas públicas, e links para eles na página de lançamentos do projeto
+- Despesas podem ser previstas para outro dia: entram na previsão naquela data, e o prazo para efetivar conta a partir dela. Se forem efetivadas antes, passam para o dia da efetivação
+- O Laboratório pode manter prevista a despesa de uma tarefa, sem que ela expire
+
+### Alterado
+- Comprovante obrigatório para despesas: sem ele, não são registradas, não podem ser editadas nem efetivadas. As que o Laboratório prevê ao concluir uma tarefa ficam previstas até alguém anexar
+- Comprovantes de receitas só aparecem para quem registrou e para quem cuida do fundo
+- Cada ocorrência de um lançamento recorrente pede o próprio comprovante; antes, o da primeira era copiado para as seguintes
+- "Registrar Doação" passa a ser "Registrar Receita" na página de lançamentos do projeto
+
+### Corrigido
+- Arquivo recusado era ignorado, e o lançamento era salvo sem ele. Agora nada é salvo e a pessoa é avisada
+
 ## [2.2.1] - 2026-12-23
 
 ### Adicionado

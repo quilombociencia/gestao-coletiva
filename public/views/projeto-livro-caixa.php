@@ -289,22 +289,44 @@ $evolucao = GC_Relatorio::gerar_relatorio_periodo($periodo_inicio . ' 00:00:00',
         <?php endif; ?>
     </div>
     
-    <!-- Ações de Exportação -->
-    <div class="gc-section">
-        <h3><?php _e('Exportar Dados', 'gestao-coletiva'); ?></h3>
-        <div class="gc-export-actions">
-            <a href="<?php echo esc_url(add_query_arg(array(
-                    'action' => 'gc_exportar_csv',
-                    'projeto_id' => $projeto->id,
-                    'inicio' => $periodo_inicio,
-                    'fim' => $periodo_fim
-                ), admin_url('admin-ajax.php'))); ?>" class="gc-button gc-button-secondary">
-                <?php _e('Exportar CSV', 'gestao-coletiva'); ?>
-            </a>
-            <button type="button" onclick="window.print()" class="gc-button gc-button-outline">
-                <?php _e('Imprimir ou salvar em PDF', 'gestao-coletiva'); ?>
-            </button>
+    <!-- Relatórios e exportação -->
+    <?php
+    $previsao_inicio = current_time('Y-m-01');
+    $previsao_fim = current_datetime()->modify('first day of this month')->modify('+11 months')->format('Y-m-t');
+    $relatorios = array(
+        'prestacao' => array(__('Prestação de contas', 'gestao-coletiva'), __('O período escolhido acima: movimentação por mês, formas de receita e de despesa, estimado e pago.', 'gestao-coletiva'), $periodo_inicio, $periodo_fim),
+        'previsao' => array(__('Previsão', 'gestao-coletiva'), __('Os próximos 12 meses, no pior e no melhor caso, com os compromissos recorrentes e os parcelamentos.', 'gestao-coletiva'), $previsao_inicio, $previsao_fim)
+    );
+    $relatorio_pedido = isset($_GET['relatorio']) && is_string($_GET['relatorio']) && isset($relatorios[$_GET['relatorio']]) ? $_GET['relatorio'] : '';
+    ?>
+    <div class="gc-section" id="gc-relatorios">
+        <h3><?php _e('Relatórios', 'gestao-coletiva'); ?></h3>
+        <?php foreach ($relatorios as $chave => $item): ?>
+        <div style="margin-bottom: 20px;">
+            <p style="margin: 0 0 8px;"><strong><?php echo esc_html($item[0]); ?>.</strong> <?php echo esc_html($item[1]); ?></p>
+            <div class="gc-export-actions">
+                <a href="<?php echo esc_url(add_query_arg(array('relatorio' => $chave, 'inicio' => $periodo_inicio, 'fim' => $periodo_fim)) . '#gc-relatorios'); ?>" class="gc-button gc-button-secondary"><?php _e('Ver na página', 'gestao-coletiva'); ?></a>
+                <a href="<?php echo esc_url(GC_Relatorio_Elaborado::url_pdf($chave, $item[2], $item[3], $projeto->id)); ?>" rel="nofollow" class="gc-button gc-button-primary"><?php _e('Baixar PDF', 'gestao-coletiva'); ?></a>
+                <?php if ($chave === 'prestacao'): ?>
+                <a href="<?php echo esc_url(add_query_arg(array(
+                        'action' => 'gc_exportar_csv',
+                        'projeto_id' => $projeto->id,
+                        'inicio' => $periodo_inicio,
+                        'fim' => $periodo_fim
+                    ), admin_url('admin-ajax.php'))); ?>" rel="nofollow" class="gc-button gc-button-secondary"><?php _e('Exportar CSV', 'gestao-coletiva'); ?></a>
+                <?php endif; ?>
+            </div>
         </div>
+        <?php endforeach; ?>
+        
+        <?php
+        if ($relatorio_pedido) {
+            $relatorio = GC_Relatorio_Elaborado::gerar($relatorio_pedido, $relatorios[$relatorio_pedido][2], $relatorios[$relatorio_pedido][3], $projeto->id);
+            if (!is_wp_error($relatorio)) {
+                echo GC_Relatorio_Elaborado::html($relatorio);
+            }
+        }
+        ?>
     </div>
     
     <!-- Link para navegação -->

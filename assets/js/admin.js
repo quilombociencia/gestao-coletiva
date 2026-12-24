@@ -167,17 +167,29 @@ jQuery(document).ready(function($) {
         });
     });
     
-    // Gerar relatório de período
-    $('#btn-gerar-relatorio').on('click', function() {
-        var dataInicio = $('#data_inicio').val();
-        var dataFim = $('#data_fim').val();
+    // Relatórios: na tela ou em PDF, com o período do formulário
+    $('.gc-form-relatorio').on('submit', function(e) {
+        e.preventDefault();
+        var form = $(this);
+        var destino = form.siblings('.gc-relatorio-destino');
+        var pdf = form.find('.gc-baixar-pdf').prop('hidden', true);
         
-        if (!dataInicio || !dataFim) {
-            alert('Por favor, selecione as datas inicial e final');
-            return;
-        }
-        
-        gc_gerar_relatorio_periodo(dataInicio, dataFim);
+        destino.html('<p>Gerando o relatório...</p>');
+        $.get(ajaxurl, form.serialize() + '&action=gc_gerar_relatorio&nonce=' + encodeURIComponent(gc_ajax.nonce)).done(function(response) {
+            if (!response.success) {
+                destino.html($('<p>').text('Erro ao gerar relatório: ' + response.data));
+                return;
+            }
+            destino.html(response.data.html);
+            pdf.attr('href', response.data.pdf_url).prop('hidden', false);
+        }).fail(function() {
+            destino.html('<p>Erro ao processar solicitação. Tente novamente.</p>');
+        });
+    });
+    
+    // O PDF pronto é o do período gerado: outro período pede outro relatório
+    $('.gc-form-relatorio input[type="date"]').on('change', function() {
+        $(this).closest('form').find('.gc-baixar-pdf').prop('hidden', true);
     });
     
     // Processar vencimentos manualmente (configurações)
@@ -657,24 +669,6 @@ jQuery(document).ready(function($) {
         $('#tab-' + tab).addClass('active');
     });
     
-    // Botão gerar previsão
-    $('#btn-gerar-previsao').on('click', function() {
-        var dataInicio = $('#data_inicio_prev').val();
-        var dataFim = $('#data_fim_prev').val();
-        
-        if (!dataInicio || !dataFim) {
-            alert('Por favor, selecione as datas de início e fim');
-            return;
-        }
-        
-        if (dataFim <= dataInicio) {
-            alert('A data final deve ser posterior à data inicial');
-            return;
-        }
-        
-        gc_gerar_relatorio_previsao(dataInicio, dataFim);
-    });
-    
     // Presets de período
     $('.gc-preset-periodo').on('click', function() {
         var meses = parseInt($(this).data('meses'));
@@ -682,78 +676,11 @@ jQuery(document).ready(function($) {
         var dataInicio = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
         var dataFim = new Date(hoje.getFullYear(), hoje.getMonth() + meses, 0);
         
-        $('#data_inicio_prev').val(dataInicio.toISOString().split('T')[0]);
-        $('#data_fim_prev').val(dataFim.toISOString().split('T')[0]);
+        var form = $(this).closest('form');
+        form.find('[name="inicio"]').val(dataInicio.toISOString().split('T')[0]);
+        form.find('[name="fim"]').val(dataFim.toISOString().split('T')[0]);
+        form.trigger('submit');
     });
-    
-    // Sistema de tabs (delegação para conteúdo AJAX)
-    $(document).on('click', '.gc-tab-btn[data-tab="previstos"], .gc-tab-btn[data-tab="realizados"]', function() {
-        var tab = $(this).data('tab');
-        var container = $(this).closest('.gc-lancamentos-previsao');
-        
-        
-        // Atualizar botões dentro do container
-        container.find('.gc-tab-btn').removeClass('active');
-        $(this).addClass('active');
-        
-        // Atualizar conteúdo dentro do container
-        container.find('.gc-tab-content').removeClass('active');
-        var targetTab = container.find('#tab-' + tab);
-        targetTab.addClass('active');
-        
-    });
-    
-    function gc_gerar_relatorio_previsao(dataInicio, dataFim) {
-        $('#relatorio-previsao').hide().html('<div class="notice notice-info"><p>🔄 Gerando relatório de previsão... Este processo pode demorar alguns segundos.</p></div>').show();
-        
-        $.ajax({
-            url: ajaxurl,
-            type: 'POST',
-            data: {
-                action: 'gc_gerar_relatorio_previsao',
-                projeto_id: gcFundoAtual(),
-                data_inicio: dataInicio,
-                data_fim: dataFim,
-                nonce: gc_ajax.nonce
-            },
-            success: function(response) {
-                if (response.success) {
-                    $('#relatorio-previsao').html(response.data);
-                } else {
-                    $('#relatorio-previsao').html('<div class="notice notice-error"><p>Erro ao gerar relatório: ' + response.data + '</p></div>');
-                }
-            },
-            error: function() {
-                $('#relatorio-previsao').html('<div class="notice notice-error"><p>Erro ao processar solicitação. Tente novamente.</p></div>');
-            }
-        });
-    }
-    
-    function gc_gerar_relatorio_periodo(dataInicio, dataFim) {
-        $('#relatorio-periodo').hide().html('<p>Carregando...</p>').show();
-        
-        $.ajax({
-            url: ajaxurl,
-            type: 'POST',
-            data: {
-                action: 'gc_gerar_relatorio_periodo',
-                projeto_id: gcFundoAtual(),
-                data_inicio: dataInicio,
-                data_fim: dataFim,
-                nonce: gc_ajax.nonce
-            },
-            success: function(response) {
-                if (response.success) {
-                    $('#relatorio-periodo').html(response.data);
-                } else {
-                    $('#relatorio-periodo').html('<p>Erro ao gerar relatório: ' + response.data + '</p>');
-                }
-            },
-            error: function() {
-                $('#relatorio-periodo').html('<p>Erro ao processar solicitação</p>');
-            }
-        });
-    }
     
     function gc_exibir_certificado(certificado) {
         var html = '<div class="gc-certificado" id="certificado-para-impressao">';
@@ -806,7 +733,7 @@ jQuery(document).ready(function($) {
         
         html += '<div class="gc-certificado-actions no-print">';
         html += '<button type="button" class="button button-primary" onclick="gc_imprimirCertificado()">🖨️ Imprimir Certificado</button>';
-        html += ' <button type="button" class="button" onclick="gc_baixarCertificado(\'' + certificado.numero_unico + '\')">📥 Baixar PDF</button>';
+        html += ' <a class="button" href="' + gc_escapar(certificado.pdf_url) + '">Baixar PDF</a>';
         html += ' <button type="button" class="button gc-fechar-modal">❌ Fechar</button>';
         html += '</div>';
         html += '</div>';
@@ -1005,11 +932,6 @@ jQuery(document).ready(function($) {
         printWindow.document.close();
     }
     
-    // Função placeholder para baixar PDF (pode ser implementada futuramente)
-    window.gc_baixarCertificado = function(numeroUnico) {
-        alert('Funcionalidade de download em PDF será implementada em uma versão futura. Por enquanto, use a opção "Imprimir" e selecione "Salvar como PDF" no seu navegador.');
-    }
-    
     // Sistema de modal simples
     var $modal = null;
     
@@ -1159,8 +1081,9 @@ jQuery(document).ready(function($) {
     $('.gc-cancelar-recorrencia').on('click', function() {
         var button = $(this);
         var lancamentoId = button.data('id');
+        var rotulo = button.text();
         
-        if (!confirm('Tem certeza que deseja cancelar esta recorrência? Esta ação não pode ser desfeita.')) {
+        if (!confirm(button.data('confirmar') || 'Tem certeza que deseja cancelar esta recorrência? Esta ação não pode ser desfeita.')) {
             return;
         }
         
@@ -1180,12 +1103,12 @@ jQuery(document).ready(function($) {
                     location.reload(); // Recarregar página para atualizar informações
                 } else {
                     alert('Erro: ' + response.data);
-                    button.prop('disabled', false).text('Cancelar Recorrência');
+                    button.prop('disabled', false).text(rotulo);
                 }
             },
             error: function() {
                 alert('Erro ao processar solicitação');
-                button.prop('disabled', false).text('Cancelar Recorrência');
+                button.prop('disabled', false).text(rotulo);
             }
         });
     });

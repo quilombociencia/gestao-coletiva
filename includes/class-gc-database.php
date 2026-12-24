@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) {
 class GC_Database {
     
     /** Aumentar quando a estrutura das tabelas mudar */
-    const ESQUEMA = 6;
+    const ESQUEMA = 7;
     
     /**
      * Criar o que faltar nas tabelas de quem já tinha o plugin instalado
@@ -27,6 +27,11 @@ class GC_Database {
         $lembretes = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_lancamentos LIKE 'ultimo_lembrete'");
         $origem = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_lancamentos LIKE 'projeto_origem_id'");
         
+        $estimativa = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_lancamentos LIKE 'parcelas'");
+        if ($estimativa) {
+            $wpdb->query("UPDATE {$wpdb->prefix}gc_lancamentos SET valor_previsto = valor WHERE recorrencia != 'unica' AND valor_previsto IS NULL");
+        }
+        
         // Restos da sincronização antiga: hoje o Laboratório atualiza os fundos direto
         wp_clear_scheduled_hook('gc_laboratorio_sync');
         foreach (array('gc_integration_enabled', 'gc_integration_initial_fund_status', 'gc_lab_initial_sync_done', 'gc_lab_last_sync', 'gc_collective_fund_id', 'gc_webhook_urls', 'gc_webhook_secret', 'gc_moodle_webhook_url') as $opcao) {
@@ -42,7 +47,7 @@ class GC_Database {
              AND copia.valor IN ('', geral.valor)"
         );
         
-        if ($colunas && $efetivacao && $lembretes && $origem && !self::chave_unica_antiga()) {
+        if ($colunas && $efetivacao && $lembretes && $origem && $estimativa && !self::chave_unica_antiga()) {
             update_option('gc_esquema', self::ESQUEMA);
         } else {
             error_log('Gestão Coletiva: estrutura das tabelas incompleta: ' . $wpdb->last_error);
@@ -82,7 +87,14 @@ class GC_Database {
             descricao_curta varchar(255) NOT NULL,
             descricao_detalhada text,
             valor decimal(10,2) NOT NULL,
+            valor_previsto decimal(10,2) NULL COMMENT 'Valor esperado de um pagamento recorrente, antes de saber o que foi pago',
+            valor_minimo decimal(10,2) NULL COMMENT 'Estimativa mais baixa de um pagamento recorrente',
+            valor_maximo decimal(10,2) NULL COMMENT 'Estimativa mais alta de um pagamento recorrente',
+            estimativa_serie text NULL COMMENT 'No primeiro da série: estimativa dos próximos, quando mudou depois do início',
             recorrencia enum('unica', 'mensal', 'trimestral', 'anual') DEFAULT 'unica',
+            dia_vencimento tinyint NULL COMMENT 'Dia do mês da série, mantido depois de um mês mais curto',
+            parcela smallint NULL COMMENT 'Número desta parcela, em um pagamento parcelado',
+            parcelas smallint NULL COMMENT 'Total de parcelas',
             lancamento_pai_id int(11) NULL COMMENT 'ID do lançamento original para recorrências',
             data_proxima_recorrencia datetime NULL COMMENT 'Data da próxima ocorrência para lançamentos recorrentes',
             recorrencia_ativa boolean DEFAULT TRUE COMMENT 'Se a recorrência ainda está ativa',

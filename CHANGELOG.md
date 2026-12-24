@@ -7,6 +7,27 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.4.0] - 2026-12-23
+
+### Adicionado
+- Forma de pagamento ao registrar despesa, na administração e nas páginas públicas: única, parcelada (o total é dividido em 2 a 60 parcelas) ou recorrente sem data para terminar, mensal, trimestral ou anual
+- Estimativa mínima e máxima para despesas recorrentes de valor variável. Mudá-la depois do início vale para os próximos pagamentos; cada ocorrência guarda a estimativa da época
+- Relatórios na tela e em PDF: prestação de contas, previsão no pior, no esperado e no melhor caso, e todos os fundos. Os dois primeiros também nas páginas públicas, conforme a visibilidade do fundo
+- Certificado de doação em PDF, com QR Code para conferir a autenticidade
+- "Cancelar Parcelas Previstas", para quem registrou a despesa ou cuida do fundo
+- CSV com forma de pagamento, valor esperado e estimativas
+
+### Alterado
+- Despesa com data futura pode ser registrada sem comprovante, que continua obrigatório para efetivar
+- Saldos e saídas previstos mostram a faixa estimada
+
+### Corrigido
+- Recorrências no fim do mês não escorregam mais: 31 de janeiro é seguido de 28 de fevereiro e 31 de março
+- A recorrência de uma despesa prevista para outra data conta a partir dessa data
+
+### Técnico
+- TCPDF 6.7.5 (LGPL 3) e fontes FreeSans incluídas no plugin, só com o necessário; carregadas apenas ao gerar PDF
+
 ## [2.3.0] - 2026-12-23
 
 ### Adicionado

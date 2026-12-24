@@ -3,7 +3,7 @@
  * Plugin Name: Gestão Coletiva
  * Plugin URI: https://github.com/quilombociencia/gestao-coletiva
  * Description: Plugin para gestão coletiva de recursos do projeto, permite a arrecadação, gestão e prestação de contas em tempo real. Desenvolvido com auxílio de IA Claude (Anthropic) como ferramenta de desenvolvimento.
- * Version: 2.3.0
+ * Version: 2.4.0
  * Author: Quilombo Ciência
  * License: GPL/GNU 3.0
  * Text Domain: gestao-coletiva
@@ -18,7 +18,7 @@ if (!defined('ABSPATH')) {
 // Define constants
 define('GC_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('GC_PLUGIN_PATH', plugin_dir_path(__FILE__));
-define('GC_VERSION', '2.3.0'); // manter igual a Version no cabeçalho
+define('GC_VERSION', '2.4.0'); // manter igual a Version no cabeçalho
 
 // Main plugin class
 class GestaoColetiva {
@@ -113,7 +113,8 @@ class GestaoColetiva {
             'includes/class-gc-lancamento.php',
             'includes/class-gc-compromisso.php',
             'includes/class-gc-contestacao.php',
-            'includes/class-gc-relatorio.php'
+            'includes/class-gc-relatorio.php',
+            'includes/class-gc-relatorio-elaborado.php'
         );
         
         $loaded_classes = array();
@@ -232,7 +233,8 @@ class GestaoColetiva {
         }
         
         if (file_exists(GC_PLUGIN_PATH . 'assets/js/public.js')) {
-            wp_enqueue_script('gc-public-js', GC_PLUGIN_URL . 'assets/js/public.js', array('jquery'), GC_VERSION, true);
+            wp_enqueue_script('gc-pagamento', GC_PLUGIN_URL . 'assets/js/pagamento.js', array('jquery'), GC_VERSION, true);
+            wp_enqueue_script('gc-public-js', GC_PLUGIN_URL . 'assets/js/public.js', array('jquery', 'gc-pagamento'), GC_VERSION, true);
             
             wp_localize_script('gc-public-js', 'gc_ajax', array(
                 'ajax_url' => admin_url('admin-ajax.php'),
@@ -263,7 +265,8 @@ class GestaoColetiva {
         }
         
         if (file_exists(GC_PLUGIN_PATH . 'assets/js/admin.js')) {
-            wp_enqueue_script('gc-admin-js', GC_PLUGIN_URL . 'assets/js/admin.js', array('jquery'), GC_VERSION, true);
+            wp_enqueue_script('gc-pagamento', GC_PLUGIN_URL . 'assets/js/pagamento.js', array('jquery'), GC_VERSION, true);
+            wp_enqueue_script('gc-admin-js', GC_PLUGIN_URL . 'assets/js/admin.js', array('jquery', 'gc-pagamento'), GC_VERSION, true);
             
             wp_localize_script('gc-admin-js', 'gc_ajax', array(
                 'ajax_url' => admin_url('admin-ajax.php'),

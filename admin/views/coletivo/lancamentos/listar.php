@@ -117,6 +117,8 @@ $lancamentos = GC_Lancamento::listar($filtros);
                 <td><?php echo esc_html($lancamento->descricao_curta); ?></td>
                 <td class="gc-valor <?php echo ($lancamento->tipo == 'receita') ? 'gc-positivo' : 'gc-negativo'; ?>">
                     R$ <?php echo number_format($lancamento->valor, 2, ',', '.'); ?>
+                    <?php if ($lancamento->parcelas > 1 || $lancamento->recorrencia !== 'unica'): ?><br><small><?php echo esc_html(GC_Lancamento::texto_recorrencia($lancamento)); ?></small><?php endif; ?>
+                    <?php if ($faixa = GC_Lancamento::texto_faixa($lancamento)): ?><br><small><?php echo esc_html($faixa); ?></small><?php endif; ?>
                 </td>
                 <td>
                     <span class="gc-badge gc-estado-<?php echo $lancamento->estado; ?>">

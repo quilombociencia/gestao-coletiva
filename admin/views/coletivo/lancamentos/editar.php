@@ -15,6 +15,8 @@ if (!GC_Lancamento::pode_editar($id)) {
 
 $eh_autor = (int) $lancamento->autor_id === get_current_user_id();
 $tem_serie = GC_Lancamento::tem_serie($lancamento);
+// Pagamento recorrente, ou que ainda pode passar a ser
+$estimavel = $lancamento->tipo === 'despesa' && $lancamento->parcelas < 2 && ($lancamento->recorrencia !== 'unica' ? $lancamento->recorrencia_ativa : !$tem_serie);
 ?>
 
 <div class="wrap">
@@ -86,9 +88,21 @@ $tem_serie = GC_Lancamento::tem_serie($lancamento);
                 </th>
                 <td>
                     <input type="number" name="valor" id="valor" value="<?php echo esc_attr($lancamento->valor); ?>" step="0.01" min="0.01" required class="regular-text">
-                    <p class="description"><?php _e('Valor em reais (R$)', 'gestao-coletiva'); ?></p>
+                    <p class="description"><?php echo $estimavel ? esc_html__('Valor deste pagamento, em reais (R$)', 'gestao-coletiva') : esc_html__('Valor em reais (R$)', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
+            
+            <?php if ($lancamento->tipo === 'despesa' && $lancamento->estado === 'previsto' && !($tem_serie && $lancamento->recorrencia !== 'unica')): ?>
+            <tr>
+                <th scope="row">
+                    <label for="data_prevista"><?php _e('Data do Pagamento', 'gestao-coletiva'); ?></label>
+                </th>
+                <td>
+                    <input type="date" name="data_prevista" id="data_prevista" value="<?php echo esc_attr(substr($lancamento->data_criacao, 0, 10)); ?>">
+                    <p class="description"><?php _e('Quando a despesa entra na previsão. Uma data passada vale como hoje.', 'gestao-coletiva'); ?></p>
+                </td>
+            </tr>
+            <?php endif; ?>
             
             <?php if ($lancamento->tipo === 'receita'): ?>
             <tr>
@@ -115,20 +129,38 @@ $tem_serie = GC_Lancamento::tem_serie($lancamento);
                     <label for="recorrencia"><?php _e('Recorrência', 'gestao-coletiva'); ?></label>
                 </th>
                 <td>
-                    <select name="recorrencia" id="recorrencia" <?php disabled($tem_serie); ?>>
+                    <?php if ($lancamento->parcelas > 1): ?><p><strong><?php echo esc_html(GC_Lancamento::texto_recorrencia($lancamento)); ?></strong></p><?php endif; ?>
+                    <select name="recorrencia" id="recorrencia" <?php disabled($tem_serie); ?> <?php if ($lancamento->parcelas > 1) echo 'hidden'; ?>>
                         <option value="unica" <?php selected($lancamento->recorrencia, 'unica'); ?>><?php _e('Única', 'gestao-coletiva'); ?></option>
                         <option value="mensal" <?php selected($lancamento->recorrencia, 'mensal'); ?>><?php _e('Mensal', 'gestao-coletiva'); ?></option>
                         <option value="trimestral" <?php selected($lancamento->recorrencia, 'trimestral'); ?>><?php _e('Trimestral', 'gestao-coletiva'); ?></option>
                         <option value="anual" <?php selected($lancamento->recorrencia, 'anual'); ?>><?php _e('Anual', 'gestao-coletiva'); ?></option>
                     </select>
                     <?php if (!$tem_serie && (int) $lancamento->autor_id === get_current_user_id()) { GC_Compromisso::campo_aceite(); } ?>
-                    <?php if ($tem_serie): ?>
+                    <?php if ($tem_serie && $lancamento->recorrencia !== 'unica'): ?>
                         <p class="description">
                             <?php _e('A série já começou. Para mudar a recorrência, cancele a atual e crie outro lançamento.', 'gestao-coletiva'); ?>
                         </p>
                     <?php endif; ?>
                 </td>
             </tr>
+            
+            <?php if ($estimavel): $estimativa = GC_Lancamento::estimativa_da_serie($lancamento); ?>
+            <tr class="gc-estimativa">
+                <th scope="row"><?php _e('Estimativa dos próximos pagamentos', 'gestao-coletiva'); ?></th>
+                <td>
+                    <?php foreach (array(
+                        'valor_previsto' => __('Valor esperado (R$)', 'gestao-coletiva'),
+                        'valor_minimo' => __('Mínimo (R$), se varia', 'gestao-coletiva'),
+                        'valor_maximo' => __('Máximo (R$), se varia', 'gestao-coletiva')
+                    ) as $campo => $rotulo): ?>
+                    <label style="display: inline-block; margin-right: 16px;"><?php echo esc_html($rotulo); ?><br>
+                        <input type="number" name="<?php echo $campo; ?>" step="0.01" min="0.01" value="<?php echo esc_attr($lancamento->recorrencia !== 'unica' ? $estimativa[$campo] : ''); ?>"></label>
+                    <?php endforeach; ?>
+                    <p class="description"><?php _e('Vale para os próximos pagamentos e para este, enquanto o valor dele for só estimado. Quando souber quanto custou, mude o Valor acima: a estimativa fica guardada para comparar no relatório.', 'gestao-coletiva'); ?></p>
+                </td>
+            </tr>
+            <?php endif; ?>
             
             <!-- Anexos existentes -->
             <?php if (!empty($lancamento->anexos) && is_array($lancamento->anexos) && count($lancamento->anexos) > 0): ?>
@@ -162,7 +194,7 @@ $tem_serie = GC_Lancamento::tem_serie($lancamento);
                 </th>
                 <td>
                     <input type="file" name="novos_anexos[]" id="novos_anexos" multiple accept=".pdf,.jpg,.jpeg,.png,.gif">
-                    <p class="description"><?php _e('Selecione novos arquivos para anexar (PDF, JPG, PNG ou GIF; pode ser mais de um). A despesa precisa de pelo menos um comprovante.', 'gestao-coletiva'); ?></p>
+                    <p class="description"><?php _e('Selecione novos arquivos para anexar (PDF, JPG, PNG ou GIF; pode ser mais de um). A despesa só pode ser efetivada com pelo menos um comprovante.', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
             
@@ -201,7 +233,14 @@ jQuery(document).ready(function($) {
         var frequencia = $('#recorrencia').val();
         var novo = $('#tipo').val() === 'receita' && frequencia !== 'unica' && frequencia !== '<?php echo esc_js($lancamento->recorrencia); ?>';
         $('.gc-compromisso').toggle(novo).find('input').prop('disabled', !novo);
+        
+        var recorrente = $('#tipo').val() === 'despesa' && frequencia !== 'unica';
+        $('.gc-estimativa').toggle(recorrente).find('input').prop('disabled', !recorrente);
+        if (recorrente && !$('[name="valor_previsto"]').val()) {
+            $('[name="valor_previsto"]').val($('#valor').val());
+        }
     });
+    $('#recorrencia').trigger('change');
     
     // Submissão do formulário
     $('#gc-form-editar-lancamento').on('submit', function(e) {

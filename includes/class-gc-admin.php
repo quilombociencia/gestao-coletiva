@@ -37,6 +37,7 @@ class GC_Admin {
         add_action('wp_ajax_gc_gerar_relatorio', array($this, 'ajax_gerar_relatorio'));
         add_action('wp_ajax_gc_relatorio_pdf', array($this, 'relatorio_pdf'));
         GC_Colaboracao::get_instance();
+        GC_Recursos::get_instance();
         add_action('wp_ajax_nopriv_gc_relatorio_pdf', array($this, 'relatorio_pdf'));
         add_action('wp_ajax_gc_certificado_pdf', array($this, 'certificado_pdf'));
         add_action('wp_ajax_gc_processar_vencimentos_manual', array($this, 'ajax_processar_vencimentos_manual'));
@@ -139,6 +140,7 @@ class GC_Admin {
         );
         
         // Recursos e Colaboração
+        GC_Recursos::get_instance()->adicionar_menus();
         GC_Colaboracao::get_instance()->adicionar_menus();
         
         

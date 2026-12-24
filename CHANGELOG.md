@@ -7,6 +7,17 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.6.0] - 2026-12-24
+
+### Adicionado
+- Recursos: patrimônio do coletivo e de cada círculo ou núcleo, com espaços, equipamentos e materiais. Cada objeto tem código único, QR Code, valor estimado, descrição resumida e detalhada e características conforme a natureza
+- Etiquetas com QR Code em PDF, 24 por folha A4. Quem lê o código entra na página do objeto; sem conta, vê só o nome, o código e a que coletivo ele pertence
+- Reservas e empréstimos com data de devolução, aprovados por duas pessoas. No patrimônio da instância, as que têm nela papel de Gestão, Documentação ou Operação; no do coletivo, as que exercem essas responsabilidades pelas instâncias que as assumiram. Até lá, conta quem responde inicialmente: quem criou o projeto, se participa da instância, ou a administração, no coletivo. Quem pede não aprova
+- Retirada, devolução com a condição do objeto e o consumo dos materiais, manutenção, reavaliação, transferência e baixa, com histórico
+- Reserva ligada a projeto ou tarefa. O custo de uso vira despesa prevista no fundo do projeto; compras e manutenções também podem ser lançadas ou ligadas a despesas existentes
+- Avisos por e-mail de pedido, decisão, devolução próxima e atraso
+- Relatório de patrimônio na tela, em PDF e em CSV, também em Finanças. A prestação de contas e o consolidado mostram a evolução do patrimônio, sem somá-la ao saldo
+
 ## [2.5.0] - 2026-12-23
 
 ### Adicionado

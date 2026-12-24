@@ -17,7 +17,8 @@ class GC_Relatorio_Elaborado {
         return array(
             'prestacao' => __('Prestação de contas', 'gestao-coletiva'),
             'previsao' => __('Previsão', 'gestao-coletiva'),
-            'consolidado' => __('Todos os fundos', 'gestao-coletiva')
+            'consolidado' => __('Todos os fundos', 'gestao-coletiva'),
+            'patrimonio' => __('Patrimônio', 'gestao-coletiva')
         );
     }
     
@@ -116,6 +117,11 @@ class GC_Relatorio_Elaborado {
         $contestacoes = self::contestacoes($inicio, $fim, $projeto_id);
         if ($contestacoes) {
             $blocos[] = $contestacoes;
+        }
+        
+        $patrimonio = GC_Recursos::evolucao(GC_Recurso::donos_do_fundo(GC_Projeto::get_by_id($projeto_id)), $inicio, $fim);
+        if ($patrimonio) {
+            $blocos[] = $patrimonio;
         }
         
         $sem_comprovante = count(array_filter($realizados, array('GC_Lancamento', 'falta_comprovante')));
@@ -445,7 +451,8 @@ class GC_Relatorio_Elaborado {
             $linhas[] = array_merge(array($projeto->nome), self::linha_do_fundo($valores));
         }
         
-        return array(
+        $patrimonio = GC_Recursos::evolucao(array_keys(GC_Recursos::donos_visiveis()), $inicio, $fim);
+        return array_merge(array(
             array('tipo' => 'resumo', 'itens' => array(
                 array(__('Saldo no início', 'gestao-coletiva'), $total[0]),
                 array(__('Receitas', 'gestao-coletiva'), $total[1]),
@@ -463,13 +470,23 @@ class GC_Relatorio_Elaborado {
                 array(__('Saldo previsto', 'gestao-coletiva'), 11, 'R')
             ), $linhas, array_merge(array(__('Total', 'gestao-coletiva')), self::linha_do_fundo($total)),
             __('Só os fundos que você pode ver. "A pagar" mostra a faixa estimada quando há despesas de valor variável.', 'gestao-coletiva'))
-        );
+        ), $patrimonio ? array($patrimonio) : array());
     }
     
     private static function linha_do_fundo($valores) {
         $linha = array_map(array(__CLASS__, 'reais'), $valores);
         array_splice($linha, 5, 2, array(GC_Relatorio::texto_variacao($valores[5], $valores[6]) ?: $linha[5]));
         return $linha;
+    }
+    
+    // ==================== PATRIMÔNIO ====================
+    
+    /** Inventário e reservas têm nomes de pessoas: só para quem participa, mesmo em fundo público */
+    private static function patrimonio($inicio, $fim, $projeto_id) {
+        $donos = array_values(array_filter(GC_Recurso::donos_do_fundo(GC_Projeto::get_by_id($projeto_id)), array('GC_Recurso', 'pode_ver_valor')));
+        return $donos ? GC_Recursos::blocos($donos, $inicio, $fim) : array(array('tipo' => 'aviso', 'texto' => is_user_logged_in()
+            ? __('Este projeto não tem instâncias com patrimônio que você possa ver.', 'gestao-coletiva')
+            : __('Entre na sua conta para ver o patrimônio.', 'gestao-coletiva')));
     }
     
     // ==================== PARTES COMUNS ====================

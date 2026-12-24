@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) {
 class GC_Database {
     
     /** Aumentar quando a estrutura das tabelas mudar */
-    const ESQUEMA = 7;
+    const ESQUEMA = 8;
     
     /**
      * Criar o que faltar nas tabelas de quem já tinha o plugin instalado
@@ -47,7 +47,9 @@ class GC_Database {
              AND copia.valor IN ('', geral.valor)"
         );
         
-        if ($colunas && $efetivacao && $lembretes && $origem && $estimativa && !self::chave_unica_antiga()) {
+        $recursos = $wpdb->get_var("SHOW TABLES LIKE '{$wpdb->prefix}gc_reserva_decisoes'");
+        
+        if ($recursos && $colunas && $efetivacao && $lembretes && $origem && $estimativa && !self::chave_unica_antiga()) {
             update_option('gc_esquema', self::ESQUEMA);
         } else {
             error_log('Gestão Coletiva: estrutura das tabelas incompleta: ' . $wpdb->last_error);
@@ -240,6 +242,105 @@ class GC_Database {
             KEY role (role),
             KEY ativo (ativo),
             UNIQUE KEY projeto_usuario (projeto_id, usuario_id)
+        ) $charset_collate;";
+        
+        // Patrimônio. dono_id: 0 é o coletivo; os outros, instâncias do Quilombo Lab
+        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_recursos (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            codigo varchar(20) NULL,
+            natureza varchar(20) NOT NULL,
+            dono_id bigint(20) NOT NULL DEFAULT 0,
+            nome varchar(200) NOT NULL,
+            categoria varchar(100) NOT NULL DEFAULT '',
+            descricao_curta varchar(255) NOT NULL,
+            descricao_detalhada text,
+            parametros longtext,
+            condicao varchar(20) NOT NULL DEFAULT 'bom',
+            estado varchar(20) NOT NULL DEFAULT 'ativo',
+            localizacao varchar(255) NOT NULL DEFAULT '',
+            quantidade decimal(14,3) NOT NULL DEFAULT 1,
+            unidade varchar(30) NOT NULL DEFAULT '',
+            valor_unitario decimal(14,2) NOT NULL DEFAULT 0,
+            aquisicao_forma varchar(20) NOT NULL DEFAULT '',
+            aquisicao_data date NULL,
+            emprestavel tinyint(1) NOT NULL DEFAULT 1,
+            custo_uso decimal(12,2) NOT NULL DEFAULT 0,
+            custo_base varchar(10) NOT NULL DEFAULT 'uso',
+            criado_por bigint(20) NOT NULL,
+            criado_em datetime NOT NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY codigo (codigo),
+            KEY dono_id (dono_id),
+            KEY estado (estado)
+        ) $charset_collate;";
+        
+        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_recurso_movimentos (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            recurso_id bigint(20) NOT NULL,
+            tipo varchar(20) NOT NULL,
+            dono_id bigint(20) NOT NULL,
+            data datetime NOT NULL,
+            quantidade decimal(14,3) NOT NULL DEFAULT 0,
+            valor decimal(16,2) NOT NULL DEFAULT 0,
+            descricao text,
+            usuario_id bigint(20) NOT NULL,
+            PRIMARY KEY  (id),
+            KEY recurso_id (recurso_id),
+            KEY dono_data (dono_id, data)
+        ) $charset_collate;";
+        
+        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_recurso_custos (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            recurso_id bigint(20) NOT NULL,
+            reserva_id bigint(20) NULL,
+            tipo varchar(20) NOT NULL,
+            lancamento_id bigint(20) NOT NULL,
+            criado_por bigint(20) NOT NULL,
+            criado_em datetime NOT NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY recurso_lancamento (recurso_id, lancamento_id),
+            KEY reserva_id (reserva_id)
+        ) $charset_collate;";
+        
+        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_reservas (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            recurso_id bigint(20) NOT NULL,
+            quantidade decimal(14,3) NOT NULL DEFAULT 1,
+            solicitante_id bigint(20) NOT NULL,
+            projeto_id bigint(20) NULL,
+            tarefa_id bigint(20) NULL,
+            inicio datetime NOT NULL,
+            fim datetime NOT NULL,
+            finalidade text NOT NULL,
+            estado varchar(20) NOT NULL DEFAULT 'solicitada',
+            motivo text,
+            custo_previsto decimal(12,2) NOT NULL DEFAULT 0,
+            retirada_em datetime NULL,
+            retirada_por bigint(20) NULL,
+            devolvida_em datetime NULL,
+            devolvida_por bigint(20) NULL,
+            quantidade_devolvida decimal(14,3) NULL,
+            condicao_devolucao varchar(20) NULL,
+            observacoes text,
+            lembrete_em datetime NULL,
+            atraso_em datetime NULL,
+            criado_em datetime NOT NULL,
+            PRIMARY KEY  (id),
+            KEY recurso_estado (recurso_id, estado),
+            KEY solicitante_id (solicitante_id),
+            KEY tarefa_id (tarefa_id)
+        ) $charset_collate;";
+        
+        $tables[] = "CREATE TABLE {$wpdb->prefix}gc_reserva_decisoes (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            reserva_id bigint(20) NOT NULL,
+            usuario_id bigint(20) NOT NULL,
+            decisao varchar(10) NOT NULL,
+            papeis varchar(100) NOT NULL DEFAULT '',
+            comentario text,
+            data datetime NOT NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY reserva_usuario (reserva_id, usuario_id)
         ) $charset_collate;";
         
         if (!function_exists('dbDelta')) {

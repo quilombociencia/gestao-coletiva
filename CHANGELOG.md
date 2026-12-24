@@ -7,6 +7,13 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.8.0] - 2026-12-24
+
+### Adicionado
+- Despesa com data passada, na administração, nas páginas públicas, na edição e nos custos dos objetos em Recursos. Os relatórios e o livro-caixa usam essa data, e o prazo para efetivar conta a partir de hoje. O comprovante continua obrigatório
+- Parcelas a partir de uma data passada: as que já venceram também são registradas. Despesa recorrente continua no próximo período, sem criar os que já passaram
+- Mudar a data de uma despesa prevista fica no histórico
+
 ## [2.7.0] - 2026-12-24
 
 ### Adicionado

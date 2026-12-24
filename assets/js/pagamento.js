@@ -13,7 +13,8 @@
         + '<option value="parcelado">Parcelado</option>'
         + '<option value="recorrente">Recorrente, sem data para terminar</option>'
         + '</select></label></p>'
-        + '<p><label><span class="gc-rotulo-data">Data do pagamento:</span><br><input type="date" name="data_prevista"></label></p>'
+        + '<p><label><span class="gc-rotulo-data">Data do pagamento:</span><br><input type="date" name="data_prevista" min="1990-01-01" max="2100-12-31"></label><br>'
+        + '<small>Pode ser uma data passada ou futura. Sem data, vale hoje.</small></p>'
         + '<p class="gc-so-parcelado"><label>Número de parcelas:<br><input type="number" name="parcelas" min="2" max="60" step="1" value="2" required></label></p>'
         + '<p class="gc-so-parcelado gc-so-recorrente"><label>Intervalo:<br><select name="intervalo">' + opcoes + '</select></label></p>'
         + '<p class="gc-so-recorrente"><label>Estimativa mínima (R$), se o valor varia:<br><input type="number" name="valor_minimo" min="0.01" step="0.01"></label></p>'
@@ -46,7 +47,6 @@
         var campo = function(nome) {
             return $form.find('[name="' + nome + '"]');
         };
-        campo('data_prevista').attr('min', hoje());
         
         var atualizar = function() {
             // Escondido quando o lançamento é uma receita
@@ -63,6 +63,7 @@
             
             var data = campo('data_prevista').val();
             var futuro = !!data && data > hoje();
+            var passado = !!data && data < hoje();
             campo('anexos[]').prop('required', !futuro);
             $form.find('.gc-ajuda-comprovante').text(futuro
                 ? 'Ainda não é preciso: anexe quando pagar. Sem ele, a despesa não pode ser efetivada.'
@@ -70,25 +71,29 @@
             $lugar.find('.gc-rotulo-data').text(forma === 'unico' ? 'Data do pagamento:' : 'Data do primeiro pagamento:');
             
             var valor = centavos(campo('valor'));
-            var quando = futuro ? 'em ' + data.split('-').reverse().join('/') : 'hoje';
+            var quando = futuro || passado ? 'em ' + data.split('-').reverse().join('/') : 'hoje';
             var texto = '';
             var erro = '';
             if (forma === 'parcelado') {
                 var parcelas = Math.max(2, Math.min(60, parseInt(campo('parcelas').val(), 10) || 2));
                 var sobra = valor % parcelas;
                 texto = 'O valor é o total: ' + parcelas + ' parcelas de ' + reais(Math.floor(valor / parcelas))
-                    + (sobra ? ' (R$ 0,01 a mais em ' + sobra + ')' : '') + ', a primeira ' + quando + '.';
+                    + (sobra ? ' (R$ 0,01 a mais em ' + sobra + ')' : '') + ', a primeira ' + quando + '.'
+                    + (passado ? ' As que já venceram também são registradas; cada uma precisa do seu comprovante para ser efetivada.' : '');
             } else if (forma === 'recorrente') {
                 var minimo = centavos(campo('valor_minimo')) || valor;
                 var maximo = centavos(campo('valor_maximo')) || valor;
                 texto = 'O valor é o esperado em cada pagamento: ' + reais(valor)
                     + (minimo !== maximo ? ', entre ' + reais(minimo) + ' e ' + reais(maximo) : '')
-                    + ', o primeiro ' + quando + '. Continua até alguém cancelar.';
+                    + ', o primeiro ' + quando + '. Continua até alguém cancelar.'
+                    + (passado ? ' Os pagamentos entre essa data e hoje não são criados.' : '');
                 if (valor && (minimo > valor || maximo < valor)) {
                     erro = 'O valor esperado precisa ficar entre o mínimo e o máximo.';
                 }
             } else if (futuro) {
                 texto = 'Entra na previsão ' + quando + '.';
+            } else if (passado) {
+                texto = 'Entra nas contas ' + quando + ', depois de efetivada.';
             }
             campo('valor')[0].setCustomValidity(erro);
             $lugar.find('.gc-pagamento-resumo').text(erro || (valor || forma === 'unico' ? texto : '')).toggle(!!(erro || (texto && (valor || forma === 'unico'))));

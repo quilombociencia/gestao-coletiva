@@ -255,6 +255,7 @@ class GC_Admin {
             $pagamento = sanitize_key($_POST['pagamento']);
             $intervalo = sanitize_key($_POST['intervalo'] ?? 'mensal');
             $dados['data_prevista'] = sanitize_text_field(wp_unslash($_POST['data_prevista'] ?? ''));
+            $dados['aceita_data_passada'] = true;
             $dados['recorrencia'] = $pagamento === 'recorrente' ? $intervalo : 'unica';
             if ($pagamento === 'recorrente') {
                 $dados['valor_minimo'] = $_POST['valor_minimo'] ?? null;
@@ -431,6 +432,7 @@ class GC_Admin {
         if ($dados_atualizacao['tipo'] === 'despesa' && !empty($_POST['data_prevista'])
             && $_POST['data_prevista'] !== substr($lancamento->data_criacao, 0, 10)) {
             $dados_atualizacao['data_prevista'] = sanitize_text_field(wp_unslash($_POST['data_prevista']));
+            $dados_atualizacao['aceita_data_passada'] = true;
         }
         // A data de uma receita é corrigida por quem cuida do fundo
         if ($dados_atualizacao['tipo'] === 'receita' && !empty($_POST['data_receita'])

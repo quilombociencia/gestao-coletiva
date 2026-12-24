@@ -241,7 +241,7 @@ $pode_criar_projeto = $is_admin || current_user_can('publish_posts');
                     <p>
                         <label for="projeto-chave-pix"><strong><?php _e('PIX Específico do Projeto', 'gestao-coletiva'); ?></strong></label>
                         <input type="text" id="projeto-chave-pix" name="chave_pix_projeto" class="regular-text" placeholder="<?php _e('Deixe vazio para herdar do coletivo', 'gestao-coletiva'); ?>">
-                        <span class="description"><?php _e('PIX específico para doações apenas a este projeto', 'gestao-coletiva'); ?></span>
+                        <span class="description"><?php _e('PIX específico para doações apenas a este projeto. Vazio, usa o do coletivo, e quem doa é avisado de que contribui para o coletivo e todos os projetos', 'gestao-coletiva'); ?></span>
                     </p>
                     
                     <p>

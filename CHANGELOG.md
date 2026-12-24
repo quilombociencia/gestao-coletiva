@@ -7,6 +7,20 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.2.0] - 2026-12-23
+
+### Adicionado
+- Aviso a quem doa para um projeto sem PIX próprio: a contribuição sustenta o coletivo e todos os projetos do site. O texto pode ser mudado em Configurações Plugin
+- O lançamento guarda por qual projeto a contribuição ao coletivo chegou, e pode ser consultado também na página desse projeto
+
+### Alterado
+- Contribuições a projetos sem PIX próprio são registradas no fundo do coletivo, com o limite sem cadastro do coletivo. As já registradas ficam onde estão
+- Novos textos padrão da concordância e do lembrete; a concordância informa quantos lembretes serão enviados e quando
+- O padrão passa a ser um lembrete por recorrência, 3 dias antes
+
+### Corrigido
+- O e-mail de um fundo sem chave PIX não apresenta mais dados de pagamento vazios
+
 ## [2.1.0] - 2026-12-23
 
 ### Adicionado

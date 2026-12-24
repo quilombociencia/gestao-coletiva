@@ -132,6 +132,55 @@ class GC_Projeto {
     }
     
     /**
+     * O projeto indicou a própria chave PIX, sem contar a geral
+     */
+    public static function tem_pix_proprio($projeto_id) {
+        $projeto_id = (int) $projeto_id;
+        return (string) GC_Database::get_setting("projeto_{$projeto_id}_chave_pix_projeto") !== ''
+            || (string) GC_Database::get_project_setting('chave_pix', $projeto_id) !== '';
+    }
+    
+    /**
+     * Fundo que recebe as contribuições feitas a um projeto: o dele, se indicou a
+     * própria chave PIX; senão o do coletivo, que é quem recebe o dinheiro
+     */
+    public static function fundo_da_contribuicao($projeto_id) {
+        $projeto = self::get_by_id($projeto_id);
+        $coletivo = self::get_default_project();
+        
+        if (!$projeto || !$coletivo || $projeto->tipo === 'coletivo' || self::tem_pix_proprio($projeto->id)) {
+            return (int) $projeto_id;
+        }
+        
+        return (int) $coletivo->id;
+    }
+    
+    /**
+     * Sem PIX próprio, a contribuição sustenta o coletivo e todos os projetos:
+     * quem contribui precisa saber. Vazio quando não há o que avisar
+     */
+    public static function aviso_pix_coletivo($projeto_id) {
+        $fundo_id = self::fundo_da_contribuicao($projeto_id);
+        if ($fundo_id === (int) $projeto_id) {
+            return '';
+        }
+        
+        $projeto = self::get_by_id($projeto_id);
+        $coletivo = self::get_by_id($fundo_id);
+        return strtr(GC_Compromisso::config('aviso_pix_coletivo'), array(
+            '{projeto}' => $projeto->nome,
+            '{coletivo}' => $coletivo->nome
+        ));
+    }
+    
+    public static function mostrar_aviso_pix_coletivo($projeto_id) {
+        $aviso = self::aviso_pix_coletivo($projeto_id);
+        if ($aviso !== '') {
+            echo '<p class="gc-aviso-coletivo" role="note" style="margin: 0 0 20px; padding: 15px 20px; border-left: 4px solid #996800; background: #fcf9e8; color: #1d2327; border-radius: 4px; text-align: left;">' . nl2br(esc_html($aviso)) . '</p>';
+        }
+    }
+    
+    /**
      * Criar novo projeto
      */
     public static function create($data) {

@@ -38,11 +38,12 @@ class GC_Compromisso {
     
     public static function padroes() {
         return array(
-            'lembrete_dias' => '3, 0',
+            'lembrete_dias' => '3',
             'instrucao_recorrencia_banco' => __('Pedimos que você programe esta contribuição no aplicativo do seu banco, com o Pix agendado recorrente. Assim ela acontece sem que você precise se lembrar. O site não faz a cobrança.', 'gestao-coletiva'),
-            'texto_aceite_lembrete' => __('Assumo este compromisso com o projeto e concordo em receber lembretes por e-mail. Posso cancelar quando quiser.', 'gestao-coletiva'),
+            'aviso_pix_coletivo' => __('{projeto} ainda não indicou uma chave PIX própria. Sua contribuição vai para o sustento de {coletivo} e de todos os projetos do site, e não deste projeto em particular. Ela aparece nas contas de {coletivo}.', 'gestao-coletiva'),
+            'texto_aceite_lembrete' => __('Assumo este compromisso com o projeto e concordo em receber {lembretes}. Posso cancelar quando quiser.', 'gestao-coletiva'),
             'lembrete_assunto' => __('Lembrete: sua contribuição para {projeto}', 'gestao-coletiva'),
-            'lembrete_texto' => __("Olá, {nome}!\n\nSua contribuição {frequencia} de {valor} para {projeto} está prevista para {data}.\n\nChave PIX: {chave_pix}\nBeneficiário: {beneficiario}\n\n{instrucao}\n\nSe já fez o pagamento, desconsidere este aviso. Para acompanhar ou cancelar o compromisso, acesse:\n{link}\n\nObrigado por sustentar este projeto!", 'gestao-coletiva')
+            'lembrete_texto' => __("Olá, {nome}!\n\nEssa mensagem é apenas um lembrete. Sua contribuição {frequencia} de {valor} para {projeto} está prevista para o dia {data}.\nSe você configurou a sua contribuição como recorrente no aplicativo do seu banco, não é necessário fazer nada.\n\nSe você não configurou, os dados para a contribuição são:\nChave PIX: {chave_pix}\nBeneficiário: {beneficiario}\n\n{aviso_coletivo}\n\n{instrucao}\n\nVocê pode acompanhar ou cancelar a sua contribuição na página de gestão colaborativa do projeto:\n{link}\n\nObrigado por sustentar este projeto!", 'gestao-coletiva')
         );
     }
     
@@ -72,6 +73,35 @@ class GC_Compromisso {
     }
     
     /**
+     * Quantos lembretes e quando, para que a concordância diga exatamente o que será enviado
+     */
+    public static function lembretes_por_extenso($dias) {
+        $antes = array_values(array_filter($dias));
+        $no_dia = in_array(0, $dias, true);
+        $quando = '';
+        
+        if ($antes) {
+            $ultimo = array_pop($antes);
+            $numeros = $antes ? implode(', ', $antes) . __(' e ', 'gestao-coletiva') . $ultimo : $ultimo;
+            $quando = sprintf(
+                !$antes && $ultimo === 1
+                    ? __('%s dia antes da data de recorrência', 'gestao-coletiva')
+                    : __('%s dias antes da data de recorrência', 'gestao-coletiva'),
+                $numeros
+            );
+            $quando .= $no_dia ? __(' e na própria data', 'gestao-coletiva') : '';
+        } elseif ($no_dia) {
+            $quando = __('na data de recorrência', 'gestao-coletiva');
+        }
+        
+        $quantos = count($dias) === 1
+            ? __('um (01) lembrete por e-mail', 'gestao-coletiva')
+            : sprintf(__('%d lembretes por e-mail', 'gestao-coletiva'), count($dias));
+        
+        return "$quantos, $quando";
+    }
+    
+    /**
      * Uma contribuição recorrente precisa do aceite, se os lembretes estiverem ligados
      */
     public static function precisa_aceite($tipo, $recorrencia) {
@@ -93,7 +123,7 @@ class GC_Compromisso {
             <?php if (self::dias()): ?>
                 <label style="display: block; margin: 0; font-weight: normal;">
                     <input type="checkbox" name="aceita_lembretes" value="1" required disabled style="width: auto;">
-                    <?php echo esc_html(self::config('texto_aceite_lembrete')); ?>
+                    <?php echo esc_html(strtr(self::config('texto_aceite_lembrete'), array('{lembretes}' => self::lembretes_por_extenso(self::dias())))); ?>
                 </label>
             <?php endif; ?>
         </div>
@@ -157,7 +187,7 @@ class GC_Compromisso {
             $lancamento,
             $lancamento->data_criacao,
             __('Seu compromisso com {projeto}', 'gestao-coletiva'),
-            __("Olá, {nome}!\n\nRegistramos seu compromisso de contribuição {frequencia} de {valor} para {projeto}, com o número {numero}, a partir de {data}. A contribuição seguinte está prevista para {proxima}.\n\nChave PIX: {chave_pix}\nBeneficiário: {beneficiario}\n\n{instrucao}\n\nVamos enviar lembretes por e-mail. Para acompanhar ou cancelar o compromisso, acesse:\n{link}\n\nObrigado por sustentar este projeto!", 'gestao-coletiva')
+            __("Olá, {nome}!\n\nRegistramos seu compromisso de contribuição {frequencia} de {valor} para {projeto}, com o número {numero}, a partir de {data}. A contribuição seguinte está prevista para {proxima}.\n\nChave PIX: {chave_pix}\nBeneficiário: {beneficiario}\n\n{aviso_coletivo}\n\n{instrucao}\n\nVocê vai receber {lembretes}. Para acompanhar ou cancelar o compromisso, acesse:\n{link}\n\nObrigado por sustentar este projeto!", 'gestao-coletiva')
         );
     }
     
@@ -252,8 +282,17 @@ class GC_Compromisso {
         $chave_pix = (string) GC_Database::get_setting_by_project('chave_pix', $projeto->id);
         $beneficiario = (string) GC_Database::get_setting_by_project('nome_beneficiario_pix', $projeto->id);
         
+        $aviso_coletivo = GC_Projeto::aviso_pix_coletivo($lancamento->projeto_origem_id ?: $projeto->id);
+        
+        // Sem chave PIX, o parágrafo que apresenta os dados do pagamento não faz sentido
+        if ($chave_pix === '') {
+            $texto = implode("\n\n", array_filter(preg_split('/\R\h*\R/u', $texto), function($paragrafo) {
+                return strpos($paragrafo, '{chave_pix}') === false || strpos($paragrafo, '{data}') !== false;
+            }));
+        }
+        
         // Sem o dado, a linha inteira sai do e-mail
-        foreach (array('{chave_pix}' => $chave_pix, '{beneficiario}' => $beneficiario, '{instrucao}' => self::config('instrucao_recorrencia_banco')) as $marca => $valor) {
+        foreach (array('{chave_pix}' => $chave_pix, '{beneficiario}' => $beneficiario, '{aviso_coletivo}' => $aviso_coletivo, '{instrucao}' => self::config('instrucao_recorrencia_banco')) as $marca => $valor) {
             if ($valor === '') {
                 $texto = preg_replace('/^.*' . preg_quote($marca, '/') . '.*\R?/mu', '', $texto);
             }
@@ -266,9 +305,12 @@ class GC_Compromisso {
             '{data}' => mysql2date('d/m/Y', $data),
             '{proxima}' => $lancamento->data_proxima_recorrencia ? mysql2date('d/m/Y', $lancamento->data_proxima_recorrencia) : '',
             '{frequencia}' => $frequencias[$lancamento->recorrencia] ?? '',
+            '{frequência}' => $frequencias[$lancamento->recorrencia] ?? '',
+            '{lembretes}' => self::lembretes_por_extenso(self::dias()),
             '{numero}' => $lancamento->numero_unico,
             '{chave_pix}' => $chave_pix,
             '{beneficiario}' => $beneficiario,
+            '{aviso_coletivo}' => $aviso_coletivo,
             '{instrucao}' => self::config('instrucao_recorrencia_banco'),
             '{link}' => add_query_arg('numero', $lancamento->numero_unico, home_url('/projeto/' . $projeto->slug . '/lancamentos/'))
         );

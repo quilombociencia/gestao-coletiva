@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) {
 class GC_Database {
     
     /** Aumentar quando a estrutura das tabelas mudar */
-    const ESQUEMA = 5;
+    const ESQUEMA = 6;
     
     /**
      * Criar o que faltar nas tabelas de quem já tinha o plugin instalado
@@ -25,6 +25,7 @@ class GC_Database {
         $colunas = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_projetos LIKE 'ql_project_id'");
         $efetivacao = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_lancamentos LIKE 'efetivado_por'");
         $lembretes = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_lancamentos LIKE 'ultimo_lembrete'");
+        $origem = (array) $wpdb->get_col("SHOW COLUMNS FROM {$wpdb->prefix}gc_lancamentos LIKE 'projeto_origem_id'");
         
         // Restos da sincronização antiga: hoje o Laboratório atualiza os fundos direto
         wp_clear_scheduled_hook('gc_laboratorio_sync');
@@ -41,7 +42,7 @@ class GC_Database {
              AND copia.valor IN ('', geral.valor)"
         );
         
-        if ($colunas && $efetivacao && $lembretes && !self::chave_unica_antiga()) {
+        if ($colunas && $efetivacao && $lembretes && $origem && !self::chave_unica_antiga()) {
             update_option('gc_esquema', self::ESQUEMA);
         } else {
             error_log('Gestão Coletiva: estrutura das tabelas incompleta: ' . $wpdb->last_error);
@@ -76,6 +77,7 @@ class GC_Database {
             id int(11) NOT NULL AUTO_INCREMENT,
             numero_unico varchar(20) NOT NULL UNIQUE,
             projeto_id int(11) DEFAULT 1 COMMENT 'ID do projeto (1 = projeto padrão)',
+            projeto_origem_id int(11) NULL COMMENT 'Projeto sem PIX próprio pelo qual a contribuição ao coletivo foi feita',
             tipo enum('receita', 'despesa') NOT NULL,
             descricao_curta varchar(255) NOT NULL,
             descricao_detalhada text,

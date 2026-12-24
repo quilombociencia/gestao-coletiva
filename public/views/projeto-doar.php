@@ -27,7 +27,9 @@ if ($projeto->objetivo_financeiro && $projeto->objetivo_financeiro > 0) {
 // Verificar se usuário pode contribuir
 $pode_contribuir = GC_Permissao::pode('lancar_receita', $projeto->id);
 
-$limite_sem_identificacao = GC_Permissao::limite_sem_identificacao($projeto->id);
+// Sem PIX próprio, quem recebe e registra é o coletivo
+$fundo_da_contribuicao = GC_Projeto::get_by_id(GC_Projeto::fundo_da_contribuicao($projeto->id));
+$limite_sem_identificacao = GC_Permissao::limite_sem_identificacao($fundo_da_contribuicao->id);
 
 // Obter doações recentes para mostrar apoiadores
 $doacoes_recentes = GC_Lancamento::listar([
@@ -107,6 +109,7 @@ $doacoes_recentes = GC_Lancamento::listar([
     <?php if ($pode_contribuir): ?>
     <div class="gc-form-doacao">
         <h2 id="gcTituloDoacao"><?php _e('Fazer Doação', 'gestao-coletiva'); ?></h2>
+        <?php GC_Projeto::mostrar_aviso_pix_coletivo($projeto->id); ?>
         
         <!-- Aparece depois do registro, junto com as instruções para PIX -->
         <div id="gcDoacaoRegistrada" class="gc-doacao-registrada" role="status" tabindex="-1" style="display: none;">
@@ -117,7 +120,7 @@ $doacoes_recentes = GC_Lancamento::listar([
             <?php if (GC_Compromisso::config('instrucao_recorrencia_banco') !== ''): ?>
             <p class="gc-so-recorrente" style="display: none;"><strong><?php echo nl2br(esc_html(GC_Compromisso::config('instrucao_recorrencia_banco'))); ?></strong></p>
             <?php endif; ?>
-            <a id="gcAcompanharDoacao" class="gc-button gc-button-secondary" href="<?php echo esc_url(home_url('/projeto/' . $projeto->slug . '/lancamentos/')); ?>"><?php _e('Acompanhar esta doação', 'gestao-coletiva'); ?></a>
+            <a id="gcAcompanharDoacao" class="gc-button gc-button-secondary" href="<?php echo esc_url(home_url('/projeto/' . $fundo_da_contribuicao->slug . '/lancamentos/')); ?>"><?php _e('Acompanhar esta doação', 'gestao-coletiva'); ?></a>
         </div>
         
         <!-- Valores sugeridos -->

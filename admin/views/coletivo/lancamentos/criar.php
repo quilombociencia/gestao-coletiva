@@ -107,6 +107,7 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
             <h3><?php _e('Instruções para Doação', 'gestao-coletiva'); ?></h3>
             <div class="gc-instrucoes-pix">
                 <h4><?php _e('Doação via PIX', 'gestao-coletiva'); ?></h4>
+                <?php GC_Projeto::mostrar_aviso_pix_coletivo($fundo_id); ?>
                 <p><?php _e('Para confirmar sua doação, realize a transferência via PIX usando as informações abaixo:', 'gestao-coletiva'); ?></p>
                 
                 <div class="gc-pix-info">

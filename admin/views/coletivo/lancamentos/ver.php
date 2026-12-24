@@ -143,6 +143,7 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                     <div class="gc-descricao">
                         <h4><?php _e('Descrição Curta:', 'gestao-coletiva'); ?></h4>
                         <p><?php echo esc_html($lancamento->descricao_curta); ?></p>
+                        <?php $origem_texto = GC_Lancamento::texto_origem($lancamento); if ($origem_texto): ?><p><em><?php echo esc_html($origem_texto); ?></em></p><?php endif; ?>
                     </div>
                     
                     <?php if (!empty($lancamento->descricao_detalhada)): ?>

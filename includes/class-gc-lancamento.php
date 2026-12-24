@@ -40,7 +40,7 @@ class GC_Lancamento {
             return new WP_Error('permission_denied', 'Este fundo não está aberto a contribuições');
         }
         
-        $limite = GC_Permissao::limite_sem_identificacao($projeto_id);
+        $limite = GC_Permissao::limite_sem_identificacao(GC_Projeto::fundo_da_contribuicao($projeto_id));
         if (!is_user_logged_in() && $valor > $limite) {
             return new WP_Error('identification_required', $limite > 0
                 ? sprintf(
@@ -90,6 +90,16 @@ class GC_Lancamento {
         $projeto_id = GC_Permissao::fundo_do_pedido($dados);
         $tipo = sanitize_text_field($dados['tipo']);
         
+        // O registro acompanha o dinheiro: sem PIX próprio, a contribuição entra no fundo do coletivo
+        $projeto_origem_id = null;
+        if ($tipo === 'receita') {
+            $fundo_id = GC_Projeto::fundo_da_contribuicao($projeto_id);
+            if ($fundo_id !== $projeto_id) {
+                $projeto_origem_id = $projeto_id;
+                $projeto_id = $fundo_id;
+            }
+        }
+        
         // Sem conta não há como cancelar depois: a contribuição é única
         if (!is_user_logged_in()) {
             $dados['recorrencia'] = 'unica';
@@ -127,6 +137,7 @@ class GC_Lancamento {
         $lancamento = array(
             'numero_unico' => $numero_unico,
             'projeto_id' => $projeto_id,
+            'projeto_origem_id' => $projeto_origem_id,
             'tipo' => $tipo,
             'descricao_curta' => sanitize_text_field($dados['descricao_curta']),
             'descricao_detalhada' => sanitize_textarea_field($dados['descricao_detalhada']),
@@ -162,6 +173,20 @@ class GC_Lancamento {
     
     private static function erro_sem_aceite() {
         return new WP_Error('reminders_not_accepted', 'Para assumir uma contribuição recorrente, é preciso concordar em receber os lembretes');
+    }
+    
+    /**
+     * Por qual projeto a contribuição ao coletivo chegou, se quem vê a página pode ver esse projeto
+     */
+    public static function texto_origem($lancamento) {
+        if (empty($lancamento->projeto_origem_id) || !GC_Permissao::pode('ver', $lancamento->projeto_origem_id)) {
+            return '';
+        }
+        
+        return sprintf(
+            __('Contribuição ao coletivo feita pela página de %s.', 'gestao-coletiva'),
+            GC_Projeto::get_by_id($lancamento->projeto_origem_id)->nome
+        );
     }
     
     public static function obter($id) {
@@ -496,6 +521,11 @@ class GC_Lancamento {
             || !GC_Permissao::pode('lancar_' . $dados['tipo'], $lancamento->projeto_id)
         )) {
             return new WP_Error('permission_denied', 'Você não tem permissão para mudar o tipo deste lançamento');
+        }
+        
+        if (isset($dados['tipo']) && $dados['tipo'] === 'receita' && $lancamento->tipo !== 'receita'
+            && GC_Projeto::fundo_da_contribuicao($lancamento->projeto_id) !== (int) $lancamento->projeto_id) {
+            return new WP_Error('collective_income', 'Este projeto não tem PIX próprio: registre a contribuição em um lançamento novo, que entra no fundo do coletivo');
         }
         
         if (isset($dados['valor']) && (!is_finite(floatval($dados['valor'])) || floatval($dados['valor']) < 0.01)) {
@@ -924,6 +954,7 @@ class GC_Lancamento {
         $lancamento = array(
             'numero_unico' => $numero_unico,
             'projeto_id' => $lancamento_original->projeto_id,
+            'projeto_origem_id' => $lancamento_original->projeto_origem_id,
             'doacao_anonima' => $lancamento_original->doacao_anonima,
             'tipo' => $lancamento_original->tipo,
             'descricao_curta' => $lancamento_original->descricao_curta,

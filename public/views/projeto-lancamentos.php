@@ -33,7 +33,8 @@ $lancamento_detalhado = null;
 
 if (!empty($numero_busca)) {
     $lancamento_detalhado = GC_Lancamento::obter_por_numero($numero_busca);
-    if (!$lancamento_detalhado || $lancamento_detalhado->projeto_id != $projeto->id) {
+    // A contribuição que foi para o coletivo também é encontrada no projeto por onde chegou
+    if (!$lancamento_detalhado || !in_array((int) $projeto->id, array((int) $lancamento_detalhado->projeto_id, (int) $lancamento_detalhado->projeto_origem_id), true)) {
         $lancamento_detalhado = null;
     }
 }
@@ -133,6 +134,7 @@ if (!empty($numero_busca)) {
                             <div class="gc-detail-item">
                                 <strong><?php _e('Descrição:', 'gestao-coletiva'); ?></strong>
                                 <?php echo esc_html($lancamento_detalhado->descricao_curta); ?>
+                                <?php $origem_texto = GC_Lancamento::texto_origem($lancamento_detalhado); if ($origem_texto): ?><br><em><?php echo esc_html($origem_texto); ?></em><?php endif; ?>
                             </div>
                             
                             <div class="gc-detail-item">
@@ -234,6 +236,7 @@ if (!empty($numero_busca)) {
         <?php if (!empty($chave_pix)): ?>
         <div class="gc-pix-info">
             <h4><?php _e('Para doações via PIX:', 'gestao-coletiva'); ?></h4>
+            <?php GC_Projeto::mostrar_aviso_pix_coletivo($projeto->id); ?>
             <div class="gc-pix-details">
                 <div class="gc-pix-item">
                     <strong><?php _e('Chave PIX:', 'gestao-coletiva'); ?></strong>

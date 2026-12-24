@@ -7,6 +7,15 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.2.1] - 2026-12-23
+
+### Adicionado
+- Marca `{quando}`, com os dias dos lembretes por extenso, nos textos da concordância e do lembrete
+- A tela de configurações mostra a concordância como a pessoa vai ler
+
+### Corrigido
+- `{Quando enviar os lembretes}`, o nome do campo, aparecia sem ser preenchido no texto da concordância. Agora mostra o valor do campo, e a frase concorda com ele
+
 ## [2.2.0] - 2026-12-23
 
 ### Adicionado

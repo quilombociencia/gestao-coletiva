@@ -29,11 +29,32 @@ class GC_Compromisso {
         $aceita_vazio = in_array($chave, array('lembrete_dias', 'instrucao_recorrencia_banco'), true);
         
         if ($valor !== null && ($valor !== '' || $aceita_vazio)) {
-            return $valor;
+            return self::reconhecer_nome_do_campo($valor);
         }
         
         $padroes = self::padroes();
         return $padroes[$chave];
+    }
+    
+    /**
+     * Quem escreve {Quando enviar os lembretes}, o nome do campo, espera ver o valor dele. A frase em volta
+     * só serviria para um lembrete com dias de antecedência: trocada inteira, concorda com qualquer valor
+     */
+    private static function reconhecer_nome_do_campo($texto) {
+        $campo = '\{\s*quando enviar os lembretes\s*\}(?:\s+antes\b(?:\s+d[ae]\b)?(?:\s+data\b)?(?:\s+d[ae]\s+recorrência)?)?';
+        $texto = preg_replace('/(?:um|1|\d+)\s*(?:\(\d+\)\s*)?lembretes?\s+por\s+e-?mail\s*,?\s*' . $campo . '/iu', '{lembretes}', $texto);
+        return preg_replace('/' . $campo . '/iu', '{quando}', $texto);
+    }
+    
+    /**
+     * Concordância como a pessoa lê, com os dias que estão configurados
+     */
+    public static function texto_aceite() {
+        $dias = self::dias();
+        return strtr(self::config('texto_aceite_lembrete'), array(
+            '{lembretes}' => self::lembretes_por_extenso($dias),
+            '{quando}' => self::quando_por_extenso($dias)
+        ));
     }
     
     public static function padroes() {
@@ -76,6 +97,17 @@ class GC_Compromisso {
      * Quantos lembretes e quando, para que a concordância diga exatamente o que será enviado
      */
     public static function lembretes_por_extenso($dias) {
+        $quantos = count($dias) === 1
+            ? __('um (01) lembrete por e-mail', 'gestao-coletiva')
+            : sprintf(__('%d lembretes por e-mail', 'gestao-coletiva'), count($dias));
+        
+        return $quantos . ', ' . self::quando_por_extenso($dias);
+    }
+    
+    /**
+     * O campo "Quando enviar os lembretes" em palavras: "3 dias antes da data de recorrência"
+     */
+    public static function quando_por_extenso($dias) {
         $antes = array_values(array_filter($dias));
         $no_dia = in_array(0, $dias, true);
         $quando = '';
@@ -94,11 +126,7 @@ class GC_Compromisso {
             $quando = __('na data de recorrência', 'gestao-coletiva');
         }
         
-        $quantos = count($dias) === 1
-            ? __('um (01) lembrete por e-mail', 'gestao-coletiva')
-            : sprintf(__('%d lembretes por e-mail', 'gestao-coletiva'), count($dias));
-        
-        return "$quantos, $quando";
+        return $quando;
     }
     
     /**
@@ -123,7 +151,7 @@ class GC_Compromisso {
             <?php if (self::dias()): ?>
                 <label style="display: block; margin: 0; font-weight: normal;">
                     <input type="checkbox" name="aceita_lembretes" value="1" required disabled style="width: auto;">
-                    <?php echo esc_html(strtr(self::config('texto_aceite_lembrete'), array('{lembretes}' => self::lembretes_por_extenso(self::dias())))); ?>
+                    <?php echo esc_html(self::texto_aceite()); ?>
                 </label>
             <?php endif; ?>
         </div>
@@ -307,6 +335,7 @@ class GC_Compromisso {
             '{frequencia}' => $frequencias[$lancamento->recorrencia] ?? '',
             '{frequência}' => $frequencias[$lancamento->recorrencia] ?? '',
             '{lembretes}' => self::lembretes_por_extenso(self::dias()),
+            '{quando}' => self::quando_por_extenso(self::dias()),
             '{numero}' => $lancamento->numero_unico,
             '{chave_pix}' => $chave_pix,
             '{beneficiario}' => $beneficiario,

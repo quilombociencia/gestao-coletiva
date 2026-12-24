@@ -940,6 +940,11 @@ jQuery(document).ready(function($) {
         
         if (tipo === 'despesa') {
             html += '<div class="gc-pagamento-campos"></div>';
+        } else if (!doacao && typeof gc_ajax !== 'undefined' && gc_ajax.is_logged_in) {
+            // A doação vale hoje; sem conta, o registro é uma doação
+            html += '<p><label>Data da receita:<br>';
+            html += '<input type="date" name="data_receita" value="' + gc_escapar(gc_ajax.hoje) + '" min="1990-01-01" max="2100-12-31" required></label><br>';
+            html += '<small>Quando o valor entrou ou deve entrar. Pode ser uma data passada ou futura.</small></p>';
         }
         
         // Visitante não envia arquivos

@@ -7,6 +7,16 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.7.0] - 2026-12-24
+
+### Adicionado
+- Data da receita ao incluir receitas, na administração e nas páginas públicas: hoje, uma data passada ou futura. Os relatórios, o livro-caixa e a previsão usam essa data. Doações continuam com a data de hoje
+- Quem cuida do fundo pode corrigir a data de uma receita prevista, e a mudança fica no histórico
+- Receita recorrente que começou no passado continua no próximo período, sem criar os que já passaram
+
+### Alterado
+- Receita com data diferente de hoje é sempre identificada, porque o limite mensal de doação anônima conta pela data
+
 ## [2.6.0] - 2026-12-24
 
 ### Adicionado

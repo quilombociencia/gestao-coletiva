@@ -61,6 +61,16 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
                 </td>
             </tr>
             
+            <tr id="tr-data-receita">
+                <th scope="row">
+                    <label for="data_receita"><?php _e('Data da Receita', 'gestao-coletiva'); ?></label>
+                </th>
+                <td>
+                    <input type="date" name="data_receita" id="data_receita" value="<?php echo esc_attr(current_time('Y-m-d')); ?>" min="1990-01-01" max="2100-12-31" required>
+                    <p class="description"><?php _e('Quando o valor entrou ou deve entrar. Pode ser uma data passada ou futura.', 'gestao-coletiva'); ?></p>
+                </td>
+            </tr>
+            
             <tr id="tr-doacao-anonima" style="display: none;">
                 <th scope="row">
                     <label for="doacao_anonima"><?php _e('Doação Anônima', 'gestao-coletiva'); ?></label>
@@ -155,6 +165,7 @@ jQuery(document).ready(function($) {
         $('#valor')[0].setCustomValidity('');
         $('#tr-pagamento').toggle(tipo === 'despesa');
         $('#tr-recorrencia').toggle(tipo === 'receita');
+        $('#tr-data-receita').toggle(tipo === 'receita').find('input').prop('disabled', tipo !== 'receita');
         $('#gc-pagamento-campos').prop('hidden', tipo !== 'despesa');
         atualizarPagamento();
         
@@ -169,7 +180,7 @@ jQuery(document).ready(function($) {
     }).trigger('change');
     
     // Verificar limite de doação anônima quando valor mudar
-    $('#valor').on('input change', function() {
+    $('#valor, #data_receita').on('input change', function() {
         if ($('#tipo').val() === 'receita') {
             verificarLimiteAnonimo();
         }
@@ -177,6 +188,14 @@ jQuery(document).ready(function($) {
     
     function verificarLimiteAnonimo() {
         var valor = parseFloat($('#valor').val()) || 0;
+        
+        // O limite mensal conta pela data do lançamento
+        if ($('#data_receita').val() !== '<?php echo current_time('Y-m-d'); ?>') {
+            $('#doacao_anonima').prop('disabled', true).prop('checked', false);
+            $('#aviso-limite-anonimo').show().removeClass('notice-info').addClass('notice-warning');
+            $('#texto-aviso-limite').text(<?php echo wp_json_encode(__('Só uma doação com a data de hoje pode ser anônima.', 'gestao-coletiva')); ?>);
+            return;
+        }
         
         if (valor <= 0) {
             $('#aviso-limite-anonimo').hide();
@@ -194,7 +213,7 @@ jQuery(document).ready(function($) {
                 nonce: gc_ajax.nonce
             },
             success: function(response) {
-                if (response.success) {
+                if (response.success && !$('#data_receita').prop('disabled') && $('#data_receita').val() === '<?php echo current_time('Y-m-d'); ?>') {
                     var dados = response.data;
                     var $checkbox = $('#doacao_anonima');
                     var $aviso = $('#aviso-limite-anonimo');

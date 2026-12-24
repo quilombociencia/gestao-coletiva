@@ -48,6 +48,10 @@ class GC_Lancamento {
             return new WP_Error('permission_denied', 'Este fundo não está aberto a contribuições');
         }
         
+        if (!self::data_valida($dados['data_receita'] ?? '')) {
+            return new WP_Error('invalid_date', 'A data da receita é inválida');
+        }
+        
         $limite = GC_Permissao::limite_sem_identificacao(GC_Projeto::fundo_da_contribuicao($projeto_id));
         if (!is_user_logged_in() && $valor > $limite) {
             return new WP_Error('identification_required', $limite > 0
@@ -301,12 +305,19 @@ class GC_Lancamento {
             list($data_criacao, $data_expiracao) = self::datas_da_previsao($dados['data_prevista'], $projeto_id);
         }
         
+        // Uma receita pode ter entrado em um dia passado. Quem não tem conta só faz doações, que valem hoje
+        $data_receita = $tipo === 'receita' && is_user_logged_in() ? (string) ($dados['data_receita'] ?? '') : '';
+        $outra_data = $data_receita !== '' && $data_receita !== current_time('Y-m-d');
+        if ($outra_data) {
+            list($data_criacao, $data_expiracao) = self::datas_da_previsao($data_receita, $projeto_id, true);
+        }
+        
         $recorrencia = isset($dados['recorrencia']) ? sanitize_text_field($dados['recorrencia']) : 'unica';
         $data_proxima_recorrencia = null;
         
         // Calcular próxima recorrência se não for única
         if ($recorrencia !== 'unica') {
-            $data_proxima_recorrencia = self::calcular_proxima_recorrencia($data_criacao, $recorrencia);
+            $data_proxima_recorrencia = self::proxima_a_partir_de_hoje($data_criacao, $recorrencia);
         }
         
         $estimativa = array('valor_previsto' => null, 'valor_minimo' => null, 'valor_maximo' => null);
@@ -332,7 +343,8 @@ class GC_Lancamento {
         
         // Para receitas, verificar se pode ser anônima
         if ($tipo === 'receita') {
-            $doacao_anonima = !$autor_id || isset($dados['doacao_anonima']) && $dados['doacao_anonima'] && gc_pode_doacao_anonima($valor, $autor_id, $projeto_id);
+            // O limite mensal sem identificação conta pela data: com outra data, ele poderia ser contornado
+            $doacao_anonima = !$autor_id || !$outra_data && isset($dados['doacao_anonima']) && $dados['doacao_anonima'] && gc_pode_doacao_anonima($valor, $autor_id, $projeto_id);
         }
         
         $lancamento = array(
@@ -379,14 +391,26 @@ class GC_Lancamento {
     }
     
     /**
-     * Data do lançamento e fim do prazo para efetivar. Vazia ou passada, vale agora
+     * Data do lançamento e fim do prazo para efetivar. Vazia ou passada, vale agora, a não ser que
+     * o passado seja aceito; mesmo então, o prazo conta a partir de agora
      */
-    private static function datas_da_previsao($data_prevista, $projeto_id) {
+    private static function datas_da_previsao($data_prevista, $projeto_id, $aceita_passado = false) {
         $dia = substr((string) $data_prevista, 0, 10);
-        $data = $dia > current_time('Y-m-d') && DateTime::createFromFormat('!Y-m-d', $dia) ? "$dia 12:00:00" : current_time('mysql');
+        $hoje = current_time('Y-m-d');
+        $outro_dia = $aceita_passado ? $dia !== $hoje : $dia > $hoje;
+        $data = $outro_dia && DateTime::createFromFormat('!Y-m-d', $dia) ? "$dia 12:00:00" : current_time('mysql');
         $prazo = intval(GC_Database::get_setting_by_project('prazo_efetivacao_horas', $projeto_id));
         
-        return array($data, (new DateTime($data))->modify("+{$prazo} hours")->format('Y-m-d H:i:s'));
+        return array($data, (new DateTime(max($data, current_time('mysql'))))->modify("+{$prazo} hours")->format('Y-m-d H:i:s'));
+    }
+    
+    /** Vazia ou um dia que existe. O ano mínimo evita os que ficaram pela metade ao digitar, como 0026 */
+    private static function data_valida($dia) {
+        if ($dia === '') {
+            return true;
+        }
+        $data = DateTime::createFromFormat('!Y-m-d', (string) $dia);
+        return $data && $data->format('Y-m-d') === $dia && $dia >= '1990-01-01' && $dia <= '2100-12-31';
     }
     
     private static function erro_sem_aceite() {
@@ -906,12 +930,16 @@ class GC_Lancamento {
             $update_data['doacao_anonima'] = $dados['doacao_anonima'] ? 1 : 0;
         }
         
+        $eh_receita = ($dados['tipo'] ?? $lancamento->tipo) === 'receita';
         if (array_key_exists('data_prevista', $dados) && $lancamento->estado === 'previsto' && !$em_serie) {
-            list($update_data['data_criacao'], $update_data['data_expiracao']) = self::datas_da_previsao($dados['data_prevista'], $lancamento->projeto_id);
+            if ($eh_receita && ($dados['data_prevista'] === '' || !self::data_valida($dados['data_prevista']))) {
+                return new WP_Error('invalid_date', 'A data da receita é inválida');
+            }
+            list($update_data['data_criacao'], $update_data['data_expiracao']) = self::datas_da_previsao($dados['data_prevista'], $lancamento->projeto_id, $eh_receita);
             $update_data['prazo_atual'] = $update_data['data_expiracao'];
             // A série segue a data do primeiro pagamento
             if ($recorrencia_final !== 'unica') {
-                $update_data['data_proxima_recorrencia'] = self::calcular_proxima_recorrencia($update_data['data_criacao'], $recorrencia_final);
+                $update_data['data_proxima_recorrencia'] = self::proxima_a_partir_de_hoje($update_data['data_criacao'], $recorrencia_final);
                 $update_data['dia_vencimento'] = (int) substr($update_data['data_criacao'], 8, 2);
             }
         }
@@ -940,7 +968,11 @@ class GC_Lancamento {
         }
         
         // Só entra no histórico o que foi gravado
-        foreach (array('tipo', 'valor', 'valor_minimo', 'valor_maximo', 'descricao_curta', 'descricao_detalhada') as $campo) {
+        $registrados = array('tipo', 'valor', 'valor_minimo', 'valor_maximo', 'descricao_curta', 'descricao_detalhada');
+        if ($eh_receita) {
+            $registrados[] = 'data_criacao';
+        }
+        foreach ($registrados as $campo) {
             if (array_key_exists($campo, $update_data) && $lancamento->$campo != $update_data[$campo]) {
                 self::registrar_alteracao($id, $campo, $lancamento->$campo, $update_data[$campo], $motivo, $contestacao_id);
             }
@@ -1122,6 +1154,17 @@ class GC_Lancamento {
         }
         
         return self::somar_meses($data_base, self::INTERVALOS[$tipo_recorrencia], $dia);
+    }
+    
+    /**
+     * Próxima ocorrência de uma série que pode ter começado no passado: os períodos que já passaram não são criados
+     */
+    private static function proxima_a_partir_de_hoje($data_inicial, $recorrencia) {
+        $proxima = self::calcular_proxima_recorrencia($data_inicial, $recorrencia);
+        while ($proxima && substr($proxima, 0, 10) < current_time('Y-m-d')) {
+            $proxima = self::calcular_proxima_recorrencia($proxima, $recorrencia, (int) substr($data_inicial, 8, 2));
+        }
+        return $proxima;
     }
     
     /**

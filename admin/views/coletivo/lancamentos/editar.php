@@ -104,6 +104,18 @@ $estimavel = $lancamento->tipo === 'despesa' && $lancamento->parcelas < 2 && ($l
             </tr>
             <?php endif; ?>
             
+            <?php if ($lancamento->tipo === 'receita' && $lancamento->estado === 'previsto' && !($tem_serie && $lancamento->recorrencia !== 'unica') && GC_Permissao::pode('administrar', $lancamento->projeto_id)): ?>
+            <tr>
+                <th scope="row">
+                    <label for="data_receita"><?php _e('Data da Receita', 'gestao-coletiva'); ?></label>
+                </th>
+                <td>
+                    <input type="date" name="data_receita" id="data_receita" value="<?php echo esc_attr(substr($lancamento->data_criacao, 0, 10)); ?>" min="1990-01-01" max="2100-12-31" required>
+                    <p class="description"><?php _e('Quando o valor entrou ou deve entrar. Pode ser uma data passada ou futura.', 'gestao-coletiva'); ?></p>
+                </td>
+            </tr>
+            <?php endif; ?>
+            
             <?php if ($lancamento->tipo === 'receita'): ?>
             <tr>
                 <th scope="row">

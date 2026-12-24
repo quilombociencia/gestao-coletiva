@@ -246,7 +246,8 @@ class GC_Admin {
             'recorrencia' => isset($_POST['recorrencia']) ? sanitize_text_field(wp_unslash($_POST['recorrencia'])) : 'unica',
             'projeto_id' => GC_Permissao::fundo_do_pedido($_POST),
             'doacao_anonima' => !empty($_POST['doacao_anonima']),
-            'aceita_lembretes' => !empty($_POST['aceita_lembretes'])
+            'aceita_lembretes' => !empty($_POST['aceita_lembretes']),
+            'data_receita' => $tipo === 'receita' ? sanitize_text_field(wp_unslash($_POST['data_receita'] ?? '')) : ''
         );
         
         $pagamento = 'unico';
@@ -430,6 +431,12 @@ class GC_Admin {
         if ($dados_atualizacao['tipo'] === 'despesa' && !empty($_POST['data_prevista'])
             && $_POST['data_prevista'] !== substr($lancamento->data_criacao, 0, 10)) {
             $dados_atualizacao['data_prevista'] = sanitize_text_field(wp_unslash($_POST['data_prevista']));
+        }
+        // A data de uma receita é corrigida por quem cuida do fundo
+        if ($dados_atualizacao['tipo'] === 'receita' && !empty($_POST['data_receita'])
+            && $_POST['data_receita'] !== substr($lancamento->data_criacao, 0, 10)
+            && GC_Permissao::pode('administrar', $lancamento->projeto_id)) {
+            $dados_atualizacao['data_prevista'] = sanitize_text_field(wp_unslash($_POST['data_receita']));
         }
         
         // Para receitas, verificar opção de doação anônima

@@ -197,6 +197,7 @@ $lancamentos_recentes = GC_Lancamento::listar([
     <?php if ($chave_pix && $pode_contribuir): ?>
     <div class="gc-pix-info">
         <h3><?php _e('Doação via PIX', 'gestao-coletiva'); ?></h3>
+        <?php GC_Projeto::mostrar_aviso_pix_coletivo($projeto->id); ?>
         <div class="gc-pix-dados">
             <div class="gc-pix-campo">
                 <label><?php _e('Chave PIX:', 'gestao-coletiva'); ?></label>

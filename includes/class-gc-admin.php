@@ -670,13 +670,14 @@ class GC_Admin {
             'texto_agradecimento_certificado',
             'chave_pix',
             'nome_beneficiario_pix',
+            'aviso_pix_coletivo',
             'lembrete_dias',
             'instrucao_recorrencia_banco',
             'texto_aceite_lembrete',
             'lembrete_assunto',
             'lembrete_texto'
         );
-        $textos_longos = array('texto_agradecimento_certificado', 'instrucao_recorrencia_banco', 'texto_aceite_lembrete', 'lembrete_texto');
+        $textos_longos = array('aviso_pix_coletivo', 'texto_agradecimento_certificado', 'instrucao_recorrencia_banco', 'texto_aceite_lembrete', 'lembrete_texto');
         
         $dados = wp_unslash($_POST);
         
@@ -958,7 +959,8 @@ class GC_Admin {
             
             $data = array(
                 'chave_pix' => $chave_pix,
-                'nome_beneficiario' => $nome_beneficiario
+                'nome_beneficiario' => $nome_beneficiario,
+                'aviso_coletivo' => GC_Projeto::aviso_pix_coletivo($projeto_id)
             );
             
             wp_send_json_success($data);
@@ -1362,7 +1364,7 @@ class GC_Admin {
     public function ajax_verificar_limite_anonimo() {
         $valor = floatval($_POST['valor']);
         $autor_id = get_current_user_id();
-        $projeto_id = GC_Permissao::fundo_do_pedido($_POST);
+        $projeto_id = GC_Projeto::fundo_da_contribuicao(GC_Permissao::fundo_do_pedido($_POST));
         $ignorar_id = 0;
         
         // Ao editar, o próprio lançamento não conta no total do mês

@@ -99,6 +99,7 @@ if ($action === 'ver' && !empty($numero)) {
                         <div class="gc-descricao">
                             <label><?php _e('Descrição:', 'gestao-coletiva'); ?></label>
                             <p><?php echo esc_html($lancamento->descricao_curta); ?></p>
+                            <?php $origem_texto = GC_Lancamento::texto_origem($lancamento); if ($origem_texto): ?><p><em><?php echo esc_html($origem_texto); ?></em></p><?php endif; ?>
                         </div>
                         
                         <?php if (!empty($lancamento->descricao_detalhada)): ?>
@@ -120,6 +121,7 @@ if ($action === 'ver' && !empty($numero)) {
                     <div class="gc-pix-container">
                         <div class="gc-pix-info">
                             <h4><?php _e('🏦 Informações para Doação via PIX', 'gestao-coletiva'); ?></h4>
+                            <?php GC_Projeto::mostrar_aviso_pix_coletivo($lancamento->projeto_id); ?>
                             <div class="gc-pix-dados">
                                 <div class="gc-pix-item">
                                     <label><?php _e('Chave PIX:', 'gestao-coletiva'); ?></label>

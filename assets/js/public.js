@@ -945,6 +945,12 @@ jQuery(document).ready(function($) {
                     nonce: typeof gc_ajax !== 'undefined' ? gc_ajax.nonce : ''
                 },
                 success: function(response) {
+                    $('.gc-modal .gc-aviso-coletivo').remove();
+                    if (response.success && response.data.aviso_coletivo) {
+                        $('<p class="gc-aviso-coletivo" role="note" style="padding: 15px; border-left: 4px solid #996800; background: #fcf9e8; color: #1d2327;"></p>')
+                            .text(response.data.aviso_coletivo)
+                            .prependTo('.gc-modal form');
+                    }
                     if (response.success && response.data.chave_pix) {
                         var pixHtml = '<div class="gc-instrucoes-pix">';
                         pixHtml += '<h4>Instruções para Doação via PIX</h4>';

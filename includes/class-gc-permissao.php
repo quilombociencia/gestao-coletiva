@@ -42,7 +42,8 @@ class GC_Permissao {
         
         // Contribuir é aberto a qualquer pessoa que possa ver o fundo, se ele estiver ativo
         if ($acao === 'lancar_receita') {
-            return $fundo->status === 'ativo' && self::pode('ver', $fundo->id, $user_id);
+            $recebe = GC_Projeto::get_by_id(GC_Projeto::fundo_da_contribuicao($fundo->id));
+            return $fundo->status === 'ativo' && $recebe->status === 'ativo' && self::pode('ver', $fundo->id, $user_id);
         }
         
         if (!isset(self::PAPEIS[$acao])) {
@@ -129,14 +130,17 @@ class GC_Permissao {
      * O limite que vale no projeto e de onde ele vem, para as telas de configuração
      */
     public static function descricao_do_limite($fundo_id) {
-        if (self::limite_unico()) {
+        $recebe = GC_Projeto::fundo_da_contribuicao($fundo_id);
+        if ($recebe !== (int) $fundo_id && !self::limite_unico()) {
+            $origem = __('limite do coletivo, que recebe as contribuições enquanto este projeto não tem PIX próprio', 'gestao-coletiva');
+        } elseif (self::limite_unico()) {
             $origem = __('limite único, igual para todos os projetos', 'gestao-coletiva');
         } elseif (self::limite_do_projeto($fundo_id) !== '') {
             $origem = __('limite próprio deste projeto', 'gestao-coletiva');
         } else {
             $origem = __('limite geral, porque este projeto não definiu o seu', 'gestao-coletiva');
         }
-        return sprintf(__('Em vigor: R$ %1$s (%2$s)', 'gestao-coletiva'), number_format(self::limite_sem_identificacao($fundo_id), 2, ',', '.'), $origem);
+        return sprintf(__('Em vigor: R$ %1$s (%2$s)', 'gestao-coletiva'), number_format(self::limite_sem_identificacao($recebe), 2, ',', '.'), $origem);
     }
     
     public static function ajuda_do_limite() {

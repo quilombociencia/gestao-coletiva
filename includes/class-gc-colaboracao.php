@@ -39,7 +39,7 @@ class GC_Colaboracao {
     public function secoes($secoes) {
         $secoes['gestao-coletiva'] = array(
             array('label' => __('💰 Finanças', 'gestao-coletiva'), 'pages' => array()),
-            array('label' => __('🧰 Recursos', 'gestao-coletiva'), 'pages' => array('gc-recursos')),
+            array('label' => __('🧰 Recursos', 'gestao-coletiva'), 'pages' => GC_Recursos::PAGINAS),
             array('label' => __('🤝 Colaboração', 'gestao-coletiva'), 'pages' => self::PAGINAS)
         );
         return $secoes;
@@ -47,7 +47,6 @@ class GC_Colaboracao {
     
     public function adicionar_menus() {
         $paginas = array(
-            'gc-recursos' => array(__('Recursos', 'gestao-coletiva'), __('🧰 Recursos', 'gestao-coletiva')),
             'gc-colaboracao' => array(__('Colaboração', 'gestao-coletiva'), __('🤝 Colaboração', 'gestao-coletiva')),
             'gc-tarefas' => array(__('Tarefas', 'gestao-coletiva'), __('├── Tarefas', 'gestao-coletiva')),
             'gc-horas' => array(__('Horas', 'gestao-coletiva'), __('├── Horas', 'gestao-coletiva')),
@@ -60,10 +59,6 @@ class GC_Colaboracao {
     
     public function pagina() {
         $pagina = sanitize_key($_GET['page']);
-        if ($pagina === 'gc-recursos') {
-            include GC_PLUGIN_PATH . 'admin/views/recursos/recursos.php';
-            return;
-        }
         if (!self::disponivel()) {
             echo '<div class="wrap"><h1>' . esc_html__('Colaboração', 'gestao-coletiva') . '</h1><div class="notice notice-warning inline"><p>'
                 . esc_html__('A Colaboração usa os projetos e as tarefas do Quilombo Laboratório. Instale ou ative a versão 1.9.0 ou mais nova desse plugin.', 'gestao-coletiva')

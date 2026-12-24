@@ -38,12 +38,14 @@ $relatorios_anuais = GC_Relatorio::listar('anual', null, $fundo_id);
     $textos = array(
         'prestacao' => __('O que entrou e o que saiu: movimentação por mês, formas de receita e de despesa, despesas recorrentes estimadas e pagas, contestações e a lista de lançamentos.', 'gestao-coletiva'),
         'previsao' => __('O que já foi realizado e o que se espera: saldo de cada mês no pior e no melhor caso, compromissos recorrentes, parcelamentos em aberto e lançamentos previstos.', 'gestao-coletiva'),
-        'consolidado' => __('Um resumo de cada fundo que você pode ver, com o total.', 'gestao-coletiva')
+        'consolidado' => __('Um resumo de cada fundo que você pode ver, com o total.', 'gestao-coletiva'),
+        'patrimonio' => __('Os espaços, equipamentos e materiais do coletivo ou das instâncias do projeto: valor estimado no início e no fim, inventário, movimentações, reservas e despesas ligadas.', 'gestao-coletiva')
     );
     $periodos = array(
         'prestacao' => array(current_time('Y-01-01'), current_time('Y-m-t')),
         'previsao' => array(current_time('Y-m-01'), current_datetime()->modify('first day of this month')->modify('+11 months')->format('Y-m-t')),
-        'consolidado' => array(current_time('Y-01-01'), current_time('Y-m-t'))
+        'consolidado' => array(current_time('Y-01-01'), current_time('Y-m-t')),
+        'patrimonio' => array(current_time('Y-01-01'), current_time('Y-m-t'))
     );
     ?>
     <div class="gc-relatorios-dinamicos">

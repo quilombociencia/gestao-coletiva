@@ -3,7 +3,7 @@
  * Plugin Name: Gestão Coletiva
  * Plugin URI: https://github.com/quilombociencia/gestao-coletiva
  * Description: Plugin para gestão coletiva de recursos do projeto, permite a arrecadação, gestão e prestação de contas em tempo real. Desenvolvido com auxílio de IA Claude (Anthropic) como ferramenta de desenvolvimento.
- * Version: 2.5.0
+ * Version: 2.6.0
  * Author: Quilombo Ciência
  * License: GPL/GNU 3.0
  * Text Domain: gestao-coletiva
@@ -18,7 +18,7 @@ if (!defined('ABSPATH')) {
 // Define constants
 define('GC_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('GC_PLUGIN_PATH', plugin_dir_path(__FILE__));
-define('GC_VERSION', '2.5.0'); // manter igual a Version no cabeçalho
+define('GC_VERSION', '2.6.0'); // manter igual a Version no cabeçalho
 
 // Main plugin class
 class GestaoColetiva {
@@ -115,7 +115,10 @@ class GestaoColetiva {
             'includes/class-gc-contestacao.php',
             'includes/class-gc-relatorio.php',
             'includes/class-gc-relatorio-elaborado.php',
-            'includes/class-gc-colaboracao.php'
+            'includes/class-gc-colaboracao.php',
+            'includes/class-gc-recurso.php',
+            'includes/class-gc-reserva.php',
+            'includes/class-gc-recursos.php'
         );
         
         $loaded_classes = array();
@@ -570,6 +573,19 @@ class GestaoColetiva {
         return $resultado;
     }
     
+    private function render_recurso_page($recurso) {
+        self::nao_guardar_pagina();
+        if ($recurso && is_user_logged_in()) {
+            wp_safe_redirect(GC_Recursos::url('gc-recursos-patrimonio', array('recurso' => $recurso->id)));
+            exit;
+        }
+        if (!$recurso) {
+            status_header(404);
+        }
+        add_filter('wp_robots', 'wp_robots_no_robots');
+        $this->render_project_template('recurso', $recurso ? $recurso->nome : __('Objeto não encontrado', 'gestao-coletiva'), array('recurso' => $recurso));
+    }
+    
     /**
      * Manipular URLs de projetos e renderizar conteúdo apropriado
      */
@@ -580,6 +596,11 @@ class GestaoColetiva {
         if (!$gc_page && is_front_page() && !empty($_GET['verificar_certificado']) && is_string($_GET['verificar_certificado'])) {
             wp_safe_redirect(add_query_arg('verificar_certificado', rawurlencode(sanitize_text_field(wp_unslash($_GET['verificar_certificado']))), home_url('/verificar-certificado/')));
             exit;
+        }
+        
+        // QR Code de um objeto do patrimônio
+        if (!$gc_page && !empty($_GET['patrimonio']) && is_string($_GET['patrimonio']) && class_exists('GC_Recurso')) {
+            $this->render_recurso_page(GC_Recurso::obter_por_codigo(sanitize_text_field(wp_unslash($_GET['patrimonio']))));
         }
         
         if (!$gc_page) {

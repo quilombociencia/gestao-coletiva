@@ -1006,3 +1006,20 @@ label:has(input[name="valor"]) {
 .gc-cronometro { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .gc-rolagem { overflow-x: auto; }
 .gc-lista-tarefas { min-width: 900px; }
+
+/* Recursos */
+.gc-recursos [hidden] { display: none !important; }
+.gc-recursos-form { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; max-width: 980px; }
+.gc-recursos-form label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; }
+.gc-recursos-form .gc-largo { flex: 1 1 100%; margin: 0; }
+.gc-recursos-form .gc-marcar { flex-direction: row; align-items: center; flex-basis: 100%; }
+.gc-recursos-form fieldset { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; border: 1px solid #dcdcde; border-radius: 6px; padding: 10px 14px 14px; min-width: 0; box-sizing: border-box; }
+.gc-recursos-form legend { font-weight: 600; padding: 0 6px; }
+.gc-recursos-form select, .gc-recursos-form input:not([type="checkbox"]), .gc-recursos-form textarea { width: 100%; max-width: 100%; }
+.gc-recursos summary { cursor: pointer; font-weight: 600; }
+.gc-recursos details form { margin-top: 12px; }
+.gc-tabela-recursos { min-width: 720px; }
+.gc-recurso-topo { display: flex; flex-wrap: wrap; gap: 24px; }
+.gc-recurso-topo > div:last-child { flex: 1 1 300px; }
+.gc-recurso-codigo { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.gc-qr { width: 150px; height: 150px; }

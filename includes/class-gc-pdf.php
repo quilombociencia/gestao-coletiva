@@ -298,6 +298,42 @@ class GC_Pdf extends TCPDF {
         return $pdf;
     }
     
+    // ==================== ETIQUETAS ====================
+    
+    /** Folha A4 com 24 etiquetas (3 x 8), cada uma com o QR Code, o código e o nome do objeto */
+    public static function etiquetas($recursos) {
+        $pdf = new self(__('Etiquetas de patrimônio', 'gestao-coletiva'));
+        $pdf->setPrintFooter(false);
+        $pdf->SetAutoPageBreak(false);
+        $largura = 63.5;
+        $altura = 33.9;
+        $margem_x = ($pdf->getPageWidth() - 3 * $largura) / 2;
+        $margem_y = ($pdf->getPageHeight() - 8 * $altura) / 2;
+        $site = get_bloginfo('name');
+        
+        foreach (array_values($recursos) as $i => $recurso) {
+            if ($i % 24 === 0) {
+                $pdf->AddPage();
+            }
+            $x = $margem_x + $largura * ($i % 3);
+            $y = $margem_y + $altura * intdiv($i % 24, 3);
+            $pdf->SetDrawColor(200, 200, 200);
+            $pdf->SetLineWidth(0.1);
+            $pdf->Rect($x, $y, $largura, $altura);
+            $pdf->qr_code(GC_Recursos::url_codigo($recurso), $x + 3, $y + 4, 26);
+            
+            $linhas = array(array($site, '', 6.5, 5), array($recurso->codigo, 'B', 11, 6), array($recurso->nome, '', 8, 10), array(GC_Recurso::nome_do_dono($recurso->dono_id), '', 6.5, 6));
+            $topo = $y + 3.5;
+            foreach ($linhas as $linha) {
+                $pdf->SetFont(self::FONTE, $linha[1], $linha[2]);
+                // O texto encolhe para não passar da altura reservada
+                $pdf->MultiCell($largura - 34, $linha[3], self::texto_limpo($linha[0]), 0, 'L', false, 1, $x + 31.5, $topo, true, 0, false, true, $linha[3], 'M', true);
+                $topo += $linha[3];
+            }
+        }
+        return $pdf;
+    }
+    
     private function qr_code($texto, $x, $y, $lado) {
         require_once GC_PLUGIN_PATH . 'includes/lib/class-gc-qrcode.php';
         

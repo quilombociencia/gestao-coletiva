@@ -33,74 +33,52 @@ $relatorios_anuais = GC_Relatorio::listar('anual', null, $fundo_id);
     
     <?php GC_Permissao::seletor('gc-relatorios'); ?>
     
-    <!-- Relatórios Dinâmicos -->
+    <!-- Relatórios gerados na hora -->
+    <?php
+    $textos = array(
+        'prestacao' => __('O que entrou e o que saiu: movimentação por mês, formas de receita e de despesa, despesas recorrentes estimadas e pagas, contestações e a lista de lançamentos.', 'gestao-coletiva'),
+        'previsao' => __('O que já foi realizado e o que se espera: saldo de cada mês no pior e no melhor caso, compromissos recorrentes, parcelamentos em aberto e lançamentos previstos.', 'gestao-coletiva'),
+        'consolidado' => __('Um resumo de cada fundo que você pode ver, com o total.', 'gestao-coletiva')
+    );
+    $periodos = array(
+        'prestacao' => array(current_time('Y-01-01'), current_time('Y-m-t')),
+        'previsao' => array(current_time('Y-m-01'), current_datetime()->modify('first day of this month')->modify('+11 months')->format('Y-m-t')),
+        'consolidado' => array(current_time('Y-01-01'), current_time('Y-m-t'))
+    );
+    ?>
     <div class="gc-relatorios-dinamicos">
-        <!-- Tabs -->
         <div class="gc-tabs">
-            <button class="gc-tab-btn active" data-tab="historico">
-                📊 Livro Caixa Histórico
-            </button>
-            <button class="gc-tab-btn" data-tab="previsao">
-                🔮 Relatório de Previsão
-            </button>
+            <?php foreach (GC_Relatorio_Elaborado::tipos() as $chave => $nome): ?>
+            <button type="button" class="gc-tab-btn <?php if ($chave === 'prestacao') echo 'active'; ?>" data-tab="<?php echo $chave; ?>"><?php echo esc_html($nome); ?></button>
+            <?php endforeach; ?>
         </div>
         
-        <!-- Tab Histórico -->
-        <div id="tab-historico" class="gc-tab-content active">
-            <h3><?php _e('Livro Caixa Histórico', 'gestao-coletiva'); ?></h3>
-            <p><?php _e('Relatório baseado em lançamentos já realizados e confirmados.', 'gestao-coletiva'); ?></p>
+        <?php foreach (GC_Relatorio_Elaborado::tipos() as $chave => $nome): ?>
+        <div id="tab-<?php echo $chave; ?>" class="gc-tab-content <?php if ($chave === 'prestacao') echo 'active'; ?>">
+            <h3><?php echo esc_html($nome); ?></h3>
+            <p><?php echo esc_html($textos[$chave]); ?></p>
             
-            <form id="gc-form-periodo" class="gc-form-inline">
-                <label for="data_inicio"><?php _e('Data Inicial:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_inicio" name="data_inicio" value="<?php echo current_time('Y-m-01'); ?>">
+            <form class="gc-form-relatorio gc-form-inline">
+                <input type="hidden" name="tipo" value="<?php echo $chave; ?>">
+                <input type="hidden" name="projeto_id" value="<?php echo (int) $fundo_id; ?>">
+                <label><?php _e('De:', 'gestao-coletiva'); ?>
+                    <input type="date" name="inicio" value="<?php echo esc_attr($periodos[$chave][0]); ?>" required></label>
+                <label><?php _e('Até:', 'gestao-coletiva'); ?>
+                    <input type="date" name="fim" value="<?php echo esc_attr($periodos[$chave][1]); ?>" required></label>
                 
-                <label for="data_fim"><?php _e('Data Final:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_fim" name="data_fim" value="<?php echo current_time('Y-m-t'); ?>">
+                <?php if ($chave === 'previsao'): ?>
+                <button type="button" class="button gc-preset-periodo" data-meses="3"><?php _e('3 meses', 'gestao-coletiva'); ?></button>
+                <button type="button" class="button gc-preset-periodo" data-meses="6"><?php _e('6 meses', 'gestao-coletiva'); ?></button>
+                <button type="button" class="button gc-preset-periodo" data-meses="12"><?php _e('12 meses', 'gestao-coletiva'); ?></button>
+                <?php endif; ?>
                 
-                <button type="button" id="btn-gerar-relatorio" class="button">
-                    <?php _e('Gerar Relatório', 'gestao-coletiva'); ?>
-                </button>
+                <button type="submit" class="button button-primary"><?php _e('Gerar relatório', 'gestao-coletiva'); ?></button>
+                <a class="button gc-baixar-pdf" href="#" hidden><?php _e('Baixar PDF', 'gestao-coletiva'); ?></a>
             </form>
             
-            <div id="relatorio-periodo" class="gc-relatorio-periodo" style="display: none;">
-                <!-- Conteúdo será carregado via AJAX -->
-            </div>
+            <div class="gc-relatorio-destino" aria-live="polite"></div>
         </div>
-        
-        <!-- Tab Previsão -->
-        <div id="tab-previsao" class="gc-tab-content">
-            <h3><?php _e('Relatório de Previsão', 'gestao-coletiva'); ?></h3>
-            <p><?php _e('Relatório incluindo lançamentos previstos e recorrências futuras. Ideal para planejamento financeiro.', 'gestao-coletiva'); ?></p>
-            
-            <form id="gc-form-previsao" class="gc-form-inline">
-                <label for="data_inicio_prev"><?php _e('Data Inicial:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_inicio_prev" name="data_inicio" value="<?php echo current_time('Y-m-01'); ?>">
-                
-                <label for="data_fim_prev"><?php _e('Data Final:', 'gestao-coletiva'); ?></label>
-                <input type="date" id="data_fim_prev" name="data_fim" value="<?php echo current_datetime()->modify('first day of +3 months')->format('Y-m-t'); ?>">
-                
-                <div class="gc-presets">
-                    <label><?php _e('Períodos rápidos:', 'gestao-coletiva'); ?></label>
-                    <button type="button" class="button button-small gc-preset-periodo" data-meses="3">
-                        <?php _e('Próximos 3 meses', 'gestao-coletiva'); ?>
-                    </button>
-                    <button type="button" class="button button-small gc-preset-periodo" data-meses="6">
-                        <?php _e('Próximos 6 meses', 'gestao-coletiva'); ?>
-                    </button>
-                    <button type="button" class="button button-small gc-preset-periodo" data-meses="12">
-                        <?php _e('Próximo ano', 'gestao-coletiva'); ?>
-                    </button>
-                </div>
-                
-                <button type="button" id="btn-gerar-previsao" class="button button-primary">
-                    <?php _e('Gerar Previsão', 'gestao-coletiva'); ?>
-                </button>
-            </form>
-            
-            <div id="relatorio-previsao" class="gc-relatorio-previsao-container" style="display: none;">
-                <!-- Conteúdo será carregado via AJAX -->
-            </div>
-        </div>
+        <?php endforeach; ?>
     </div>
     
     <!-- Relatórios Mensais -->

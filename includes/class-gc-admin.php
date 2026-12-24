@@ -34,8 +34,10 @@ class GC_Admin {
         add_action('wp_ajax_nopriv_gc_buscar_lancamento', array($this, 'ajax_buscar_lancamento'));
         add_action('wp_ajax_gc_get_pix_info', array($this, 'ajax_get_pix_info'));
         add_action('wp_ajax_nopriv_gc_get_pix_info', array($this, 'ajax_get_pix_info'));
-        add_action('wp_ajax_gc_gerar_relatorio_periodo', array($this, 'ajax_gerar_relatorio_periodo'));
-        add_action('wp_ajax_gc_gerar_relatorio_previsao', array($this, 'ajax_gerar_relatorio_previsao'));
+        add_action('wp_ajax_gc_gerar_relatorio', array($this, 'ajax_gerar_relatorio'));
+        add_action('wp_ajax_gc_relatorio_pdf', array($this, 'relatorio_pdf'));
+        add_action('wp_ajax_nopriv_gc_relatorio_pdf', array($this, 'relatorio_pdf'));
+        add_action('wp_ajax_gc_certificado_pdf', array($this, 'certificado_pdf'));
         add_action('wp_ajax_gc_processar_vencimentos_manual', array($this, 'ajax_processar_vencimentos_manual'));
         add_action('wp_ajax_gc_limpar_periodo', array($this, 'ajax_limpar_periodo'));
         add_action('wp_ajax_gc_limpar_repetidos', array($this, 'ajax_limpar_repetidos'));
@@ -241,6 +243,18 @@ class GC_Admin {
             'aceita_lembretes' => !empty($_POST['aceita_lembretes'])
         );
         
+        $pagamento = 'unico';
+        if ($tipo === 'despesa' && isset($_POST['pagamento'])) {
+            $pagamento = sanitize_key($_POST['pagamento']);
+            $intervalo = sanitize_key($_POST['intervalo'] ?? 'mensal');
+            $dados['data_prevista'] = sanitize_text_field(wp_unslash($_POST['data_prevista'] ?? ''));
+            $dados['recorrencia'] = $pagamento === 'recorrente' ? $intervalo : 'unica';
+            if ($pagamento === 'recorrente') {
+                $dados['valor_minimo'] = $_POST['valor_minimo'] ?? null;
+                $dados['valor_maximo'] = $_POST['valor_maximo'] ?? null;
+            }
+        }
+        
         // Antes de receber qualquer arquivo
         $permissao = GC_Lancamento::verificar_criacao($dados);
         if (is_wp_error($permissao)) {
@@ -266,15 +280,19 @@ class GC_Admin {
             return;
         }
         
-        // Vale para quem registra; a despesa que o Laboratório prevê ao concluir uma tarefa ainda não tem comprovante, e não pode ser efetivada até ter
-        if ($tipo === 'despesa' && !$comprovantes) {
+        // O que ainda vai ser pago não tem comprovante: ele é exigido para efetivar
+        $futura = substr($dados['data_prevista'] ?? '', 0, 10) > current_time('Y-m-d');
+        if ($tipo === 'despesa' && !$comprovantes && !$futura) {
             wp_send_json_error(__('Anexe o comprovante da despesa: PDF, JPG, PNG ou GIF.', 'gestao-coletiva'));
             return;
         }
         $dados['anexos'] = $comprovantes ? array_column($comprovantes, 'url') : null;
         
         try {
-            $resultado = GC_Lancamento::criar($dados);
+            $parcelas = intval($_POST['parcelas'] ?? 0);
+            $resultado = $pagamento === 'parcelado'
+                ? GC_Lancamento::criar_parcelas($dados, $parcelas, $intervalo)
+                : GC_Lancamento::criar($dados);
             
             if (is_wp_error($resultado)) {
                 $this->descartar_comprovantes($comprovantes);
@@ -284,7 +302,9 @@ class GC_Admin {
                 wp_send_json_success(array(
                     'id' => $resultado,
                     'numero_unico' => $lancamento ? $lancamento->numero_unico : '',
-                    'message' => __('Lançamento criado com sucesso!', 'gestao-coletiva')
+                    'message' => $pagamento === 'parcelado'
+                        ? sprintf(__('%d parcelas registradas. Este é o número da primeira.', 'gestao-coletiva'), $parcelas)
+                        : __('Lançamento criado com sucesso!', 'gestao-coletiva')
                 ));
             }
         } catch (Error $e) {
@@ -395,6 +415,17 @@ class GC_Admin {
             'aceita_lembretes' => !empty($_POST['aceita_lembretes'])
         );
         
+        // Só quando o formulário mostrou estes campos
+        if ($dados_atualizacao['tipo'] === 'despesa' && isset($_POST['valor_previsto']) && $_POST['valor_previsto'] !== '') {
+            foreach (array('valor_previsto', 'valor_minimo', 'valor_maximo') as $campo) {
+                $dados_atualizacao[$campo] = $_POST[$campo] ?? null;
+            }
+        }
+        if ($dados_atualizacao['tipo'] === 'despesa' && !empty($_POST['data_prevista'])
+            && $_POST['data_prevista'] !== substr($lancamento->data_criacao, 0, 10)) {
+            $dados_atualizacao['data_prevista'] = sanitize_text_field(wp_unslash($_POST['data_prevista']));
+        }
+        
         // Para receitas, verificar opção de doação anônima
         if ($dados_atualizacao['tipo'] === 'receita') {
             // Quem doou decide; outra pessoa que edite não muda essa escolha
@@ -432,7 +463,8 @@ class GC_Admin {
         }
         $anexos_atuais = array_merge($anexos_atuais, array_column($comprovantes, 'url'));
         
-        if ($dados_atualizacao['tipo'] === 'despesa' && !$anexos_atuais) {
+        // A prevista pode estar sem comprovante, que é exigido para efetivar; mas não pode perder o que tem
+        if ($dados_atualizacao['tipo'] === 'despesa' && !$anexos_atuais && !($lancamento->estado === 'previsto' && GC_Lancamento::falta_comprovante($lancamento))) {
             wp_send_json_error(__('A despesa precisa de pelo menos um comprovante. Nada foi salvo.', 'gestao-coletiva'));
             return;
         }
@@ -839,7 +871,7 @@ class GC_Admin {
         
         $saida = fopen('php://output', 'w');
         fwrite($saida, "\xEF\xBB\xBF");
-        fputcsv($saida, array('Data', 'Número', 'Descrição', 'Tipo', 'Valor', 'Estado', 'Autor'), ';', '"', '');
+        fputcsv($saida, array('Data', 'Número', 'Descrição', 'Tipo', 'Valor', 'Estado', 'Autor', 'Forma', 'Valor esperado', 'Estimativa mínima', 'Estimativa máxima'), ';', '"', '');
         foreach ($lancamentos as $lancamento) {
             $autor = gc_deve_mostrar_autoria_publica($lancamento) ? get_user_by('ID', $lancamento->autor_id) : null;
             fputcsv($saida, array(
@@ -849,7 +881,11 @@ class GC_Admin {
                 $lancamento->tipo === 'receita' ? 'Receita' : 'Despesa',
                 number_format($lancamento->valor, 2, ',', ''),
                 gc_estado_para_texto($lancamento->estado),
-                $texto($autor ? $autor->display_name : (gc_deve_mostrar_autoria_publica($lancamento) ? 'Usuário removido' : 'Anônimo'))
+                $texto($autor ? $autor->display_name : (gc_deve_mostrar_autoria_publica($lancamento) ? 'Usuário removido' : 'Anônimo')),
+                GC_Lancamento::texto_recorrencia($lancamento),
+                $lancamento->valor_previsto === null ? '' : number_format($lancamento->valor_previsto, 2, ',', ''),
+                $lancamento->valor_minimo === null ? '' : number_format($lancamento->valor_minimo, 2, ',', ''),
+                $lancamento->valor_maximo === null ? '' : number_format($lancamento->valor_maximo, 2, ',', '')
             ), ';', '"', '');
         }
         exit;
@@ -969,59 +1005,53 @@ class GC_Admin {
         }
     }
     
-    public function ajax_gerar_relatorio_periodo() {
+    /**
+     * Relatório para mostrar na tela
+     */
+    public function ajax_gerar_relatorio() {
         check_ajax_referer('gc_nonce', 'nonce');
         
-        $data_inicio = sanitize_text_field(wp_unslash($_POST['data_inicio']));
-        $data_fim = sanitize_text_field(wp_unslash($_POST['data_fim']));
-        
-        if (empty($data_inicio) || empty($data_fim)) {
-            wp_send_json_error(__('Datas não informadas', 'gestao-coletiva'));
+        $relatorio = $this->relatorio_do_pedido();
+        if (is_wp_error($relatorio)) {
+            wp_send_json_error($relatorio->get_error_message());
         }
         
-        $projeto_id = GC_Permissao::fundo_do_pedido($_POST);
-        if (!GC_Permissao::pode('ver', $projeto_id)) {
-            wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
-        }
-        
-        $relatorio = GC_Relatorio::gerar_relatorio_periodo($data_inicio . ' 00:00:00', $data_fim . ' 23:59:59', $projeto_id);
-        
-        $html = '<div class="gc-relatorio-gerado">';
-        $html .= '<h3>Relatório do Período</h3>';
-        $html .= '<p><strong>Período:</strong> ' . date('d/m/Y', strtotime($relatorio['periodo']['inicio'])) . ' - ' . date('d/m/Y', strtotime($relatorio['periodo']['fim'])) . '</p>';
-        $html .= '<p><strong>Saldo Inicial:</strong> ' . gc_valor_em_reais($relatorio['saldo_inicial']) . '</p>';
-        $html .= '<p><strong>Receitas:</strong> R$ ' . number_format($relatorio['movimentacao']['receitas'], 2, ',', '.') . '</p>';
-        $html .= '<p><strong>Despesas:</strong> R$ ' . number_format($relatorio['movimentacao']['despesas'], 2, ',', '.') . '</p>';
-        $html .= '<p><strong>Saldo Final:</strong> ' . gc_valor_em_reais($relatorio['saldo_final']) . '</p>';
-        $html .= '<p><strong>Total de Lançamentos:</strong> ' . count($relatorio['lancamentos']) . '</p>';
-        $html .= '</div>';
-        
-        wp_send_json_success($html);
+        wp_send_json_success(array(
+            'html' => GC_Relatorio_Elaborado::html($relatorio),
+            'pdf_url' => GC_Relatorio_Elaborado::url_pdf($relatorio['tipo'], $relatorio['inicio'], $relatorio['fim'], GC_Permissao::fundo_do_pedido($_GET))
+        ));
     }
     
-    public function ajax_gerar_relatorio_previsao() {
-        check_ajax_referer('gc_nonce', 'nonce');
-        
-        $data_inicio = sanitize_text_field(wp_unslash($_POST['data_inicio']));
-        $data_fim = sanitize_text_field(wp_unslash($_POST['data_fim']));
-        
-        if (empty($data_inicio) || empty($data_fim)) {
-            wp_send_json_error(__('Datas não informadas', 'gestao-coletiva'));
+    /**
+     * O mesmo relatório em PDF. Só leitura, com o que a pessoa já pode ver nas páginas
+     */
+    public function relatorio_pdf() {
+        $relatorio = $this->relatorio_do_pedido();
+        if (is_wp_error($relatorio)) {
+            wp_die(esc_html($relatorio->get_error_message()), '', array('response' => 404));
         }
         
-        $projeto_id = GC_Permissao::fundo_do_pedido($_POST);
-        if (!GC_Permissao::pode('ver', $projeto_id)) {
-            wp_send_json_error(__('Acesso negado', 'gestao-coletiva'));
+        require_once GC_PLUGIN_PATH . 'includes/class-gc-pdf.php';
+        GC_Pdf::relatorio($relatorio)->baixar("{$relatorio['tipo']}-{$relatorio['slug']}-{$relatorio['inicio']}-{$relatorio['fim']}.pdf");
+    }
+    
+    private function relatorio_do_pedido() {
+        list($inicio, $fim) = gc_periodo_do_pedido('inicio', 'fim');
+        $tipo = isset($_GET['tipo']) && is_string($_GET['tipo']) ? sanitize_key($_GET['tipo']) : '';
+        return GC_Relatorio_Elaborado::gerar($tipo, $inicio, $fim, GC_Permissao::fundo_do_pedido($_GET));
+    }
+    
+    public function certificado_pdf() {
+        $lancamento = GC_Lancamento::obter(isset($_GET['id']) ? intval($_GET['id']) : 0);
+        $certificado = $lancamento && GC_Lancamento::eh_autor_ou_administra($lancamento)
+            ? GC_Lancamento::gerar_certificado($lancamento->id)
+            : false;
+        if (!$certificado) {
+            wp_die(esc_html__('Certificado não encontrado.', 'gestao-coletiva'), '', array('response' => 404));
         }
         
-        $relatorio = GC_Relatorio::gerar_relatorio_previsao($data_inicio . ' 00:00:00', $data_fim . ' 23:59:59', $projeto_id);
-        
-        // Renderizar HTML do relatório
-        ob_start();
-        include GC_PLUGIN_PATH . 'admin/views/coletivo/relatorios/previsao.php';
-        $html = ob_get_clean();
-        
-        wp_send_json_success($html);
+        require_once GC_PLUGIN_PATH . 'includes/class-gc-pdf.php';
+        GC_Pdf::certificado($certificado)->baixar("certificado-{$certificado['numero_unico']}.pdf");
     }
     
     public function ajax_processar_vencimentos_manual() {
@@ -1304,6 +1334,13 @@ class GC_Admin {
         if (!GC_Lancamento::eh_autor_ou_administra($lancamento)) {
             wp_send_json_error(__('Você não tem permissão para cancelar esta recorrência', 'gestao-coletiva'));
             return;
+        }
+        
+        if ($lancamento->parcelas > 1) {
+            $canceladas = GC_Lancamento::cancelar_parcelas($lancamento);
+            wp_send_json_success(sprintf(
+                _n('%d parcela cancelada', '%d parcelas canceladas', $canceladas, 'gestao-coletiva'), $canceladas
+            ));
         }
         
         if ($lancamento->recorrencia === 'unica') {

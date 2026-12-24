@@ -8,6 +8,14 @@ class GC_Lancamento {
     
     const RECORRENCIAS = array('unica', 'mensal', 'trimestral', 'anual');
     
+    /** Meses entre um pagamento e o seguinte */
+    const INTERVALOS = array('mensal' => 1, 'trimestral' => 3, 'anual' => 12);
+    
+    const MAXIMO_PARCELAS = 60;
+    
+    /** O que já aconteceu e conta no saldo */
+    const REALIZADOS = array('efetivado', 'confirmado', 'aceito', 'retificado_comunidade');
+    
     /**
      * Quem pode lançar: receitas, qualquer pessoa, com identificação acima do limite;
      * despesas, quem tem papel para isso no fundo
@@ -77,6 +85,183 @@ class GC_Lancamento {
         return true;
     }
     
+    /**
+     * Estimativa de um pagamento recorrente: valor esperado, mínimo e máximo. Sem um dos limites,
+     * vale o esperado; sem os dois, o valor é fixo
+     *
+     * @return array|WP_Error Com valor_previsto, valor_minimo e valor_maximo
+     */
+    public static function estimativa($esperado, $minimo, $maximo) {
+        $esperado = round((float) $esperado, 2);
+        $limites = array('valor_minimo' => $minimo, 'valor_maximo' => $maximo);
+        foreach ($limites as $chave => $limite) {
+            $limites[$chave] = is_numeric($limite) && (float) $limite > 0 ? round((float) $limite, 2) : null;
+        }
+        
+        if (!is_finite($esperado) || $esperado < 0.01) {
+            return new WP_Error('invalid_value', 'O valor esperado precisa ser maior que zero');
+        }
+        
+        if ($limites['valor_minimo'] === null && $limites['valor_maximo'] === null) {
+            return array('valor_previsto' => $esperado) + $limites;
+        }
+        
+        $limites['valor_minimo'] = $limites['valor_minimo'] ?? $esperado;
+        $limites['valor_maximo'] = $limites['valor_maximo'] ?? $esperado;
+        if ($limites['valor_minimo'] > $esperado || $limites['valor_maximo'] < $esperado) {
+            return new WP_Error('invalid_estimate', 'O valor esperado precisa ficar entre o mínimo e o máximo');
+        }
+        
+        return array('valor_previsto' => $esperado) + $limites;
+    }
+    
+    /**
+     * Quanto um lançamento previsto pode custar, do menor ao maior. Quando o valor já foi
+     * informado, por exemplo com a conta em mãos, não há mais o que estimar
+     *
+     * @return float[] Mínimo e máximo
+     */
+    public static function faixa($lancamento) {
+        $valor = (float) $lancamento->valor;
+        if ($lancamento->estado !== 'previsto' || (float) $lancamento->valor_previsto !== $valor) {
+            return array($valor, $valor);
+        }
+        
+        return array((float) ($lancamento->valor_minimo ?? $valor), (float) ($lancamento->valor_maximo ?? $valor));
+    }
+    
+    /** "R$ 80,00 a R$ 120,00", ou vazio se o valor é fixo ou já conhecido */
+    public static function texto_faixa($lancamento) {
+        list($minimo, $maximo) = self::faixa($lancamento);
+        return $minimo === $maximo ? '' : gc_valor_em_reais($minimo) . ' a ' . gc_valor_em_reais($maximo);
+    }
+    
+    /** Como o pagamento acontece: "Mensal", "Parcela 2 de 6" ou "Única" */
+    public static function texto_recorrencia($lancamento) {
+        if ($lancamento->parcelas > 1) {
+            return sprintf(__('Parcela %1$d de %2$d', 'gestao-coletiva'), $lancamento->parcela, $lancamento->parcelas);
+        }
+        
+        $nomes = array('unica' => __('Única', 'gestao-coletiva'), 'mensal' => __('Mensal', 'gestao-coletiva'),
+            'trimestral' => __('Trimestral', 'gestao-coletiva'), 'anual' => __('Anual', 'gestao-coletiva'));
+        return $nomes[$lancamento->recorrencia] ?? $lancamento->recorrencia;
+    }
+    
+    /**
+     * Mesmo dia, alguns meses depois. Dia 31 de janeiro mais um mês é o último de fevereiro
+     *
+     * @param int|null $dia Dia do mês a manter, se a data de partida já foi encurtada
+     */
+    public static function somar_meses($data, $meses, $dia = null) {
+        $partida = new DateTime($data);
+        $destino = (clone $partida)->modify('first day of this month')->modify("+{$meses} months");
+        $dia = min($dia ?: (int) $partida->format('j'), (int) $destino->format('t'));
+        return $destino->format('Y-m-') . sprintf('%02d', $dia) . $partida->format(' H:i:s');
+    }
+    
+    /**
+     * Pagamento parcelado: um lançamento por parcela, cada um com a própria data, comprovante e
+     * efetivação. O valor é o total; os centavos que sobram da divisão ficam nas primeiras
+     *
+     * @return int|WP_Error Id da primeira parcela
+     */
+    public static function criar_parcelas($dados, $parcelas, $intervalo) {
+        $parcelas = (int) $parcelas;
+        $centavos = (int) round(((float) ($dados['valor'] ?? 0)) * 100);
+        
+        if ($parcelas < 2 || $parcelas > self::MAXIMO_PARCELAS) {
+            return new WP_Error('invalid_installments', sprintf('O número de parcelas vai de 2 a %d', self::MAXIMO_PARCELAS));
+        }
+        if (!isset(self::INTERVALOS[$intervalo])) {
+            return new WP_Error('invalid_recurrence', 'Intervalo inválido');
+        }
+        if ($centavos < $parcelas) {
+            return new WP_Error('invalid_value', 'O valor é menor que um centavo por parcela');
+        }
+        
+        $hoje = current_time('Y-m-d');
+        $primeira = max($hoje, substr((string) ($dados['data_prevista'] ?? ''), 0, 10));
+        if (!DateTime::createFromFormat('!Y-m-d', $primeira)) {
+            $primeira = $hoje;
+        }
+        
+        $ids = array();
+        for ($numero = 1; $numero <= $parcelas; $numero++) {
+            $id = self::criar(array(
+                'valor' => (intdiv($centavos, $parcelas) + ($numero <= $centavos % $parcelas ? 1 : 0)) / 100,
+                'data_prevista' => substr(self::somar_meses($primeira, self::INTERVALOS[$intervalo] * ($numero - 1)), 0, 10),
+                'recorrencia' => 'unica',
+                'parcela' => $numero,
+                'parcelas' => $parcelas,
+                'lancamento_pai_id' => $ids[0] ?? null,
+                // O comprovante enviado agora é do primeiro pagamento
+                'anexos' => $numero === 1 ? ($dados['anexos'] ?? null) : null
+            ) + $dados);
+            
+            if (is_wp_error($id)) {
+                // Metade das parcelas seria pior que nenhuma
+                global $wpdb;
+                foreach ($ids as $criado) {
+                    $wpdb->delete($wpdb->prefix . 'gc_lancamentos', array('id' => $criado));
+                }
+                return $id;
+            }
+            $ids[] = $id;
+        }
+        
+        return $ids[0];
+    }
+    
+    /** Cancela as parcelas que ainda estão previstas. Devolve quantas */
+    public static function cancelar_parcelas($lancamento) {
+        $canceladas = 0;
+        foreach (self::listar_serie_recorrencia($lancamento->id) as $parcela) {
+            if ($parcela->estado === 'previsto' && self::atualizar_estado($parcela->id, 'cancelado')) {
+                $canceladas++;
+            }
+        }
+        return $canceladas;
+    }
+    
+    /**
+     * Estimativa que vale para os próximos pagamentos da série, e a descrição deles.
+     * Cada pagamento guarda a estimativa da época, para comparar com o que foi pago
+     */
+    public static function estimativa_da_serie($lancamento) {
+        $primeiro = $lancamento->lancamento_pai_id ? self::obter($lancamento->lancamento_pai_id) : $lancamento;
+        $primeiro = $primeiro ?: $lancamento;
+        $nova = json_decode((string) $primeiro->estimativa_serie, true);
+        
+        return (is_array($nova) ? $nova : array()) + array(
+            'valor_previsto' => (float) ($primeiro->valor_previsto ?? $primeiro->valor),
+            'valor_minimo' => $primeiro->valor_minimo === null ? null : (float) $primeiro->valor_minimo,
+            'valor_maximo' => $primeiro->valor_maximo === null ? null : (float) $primeiro->valor_maximo,
+            'descricao_curta' => $lancamento->descricao_curta
+        );
+    }
+    
+    /**
+     * Muda o que se espera dos próximos pagamentos da série; os que já existem ficam como estão
+     *
+     * @param array $mudancas Resultado de estimativa() e, se for o caso, descricao_curta
+     */
+    public static function mudar_estimativa_da_serie($lancamento, $mudancas) {
+        global $wpdb;
+        
+        $primeiro_id = (int) ($lancamento->lancamento_pai_id ?: $lancamento->id);
+        $primeiro = self::obter($primeiro_id);
+        if (!$primeiro) {
+            return false;
+        }
+        
+        $atual = json_decode((string) $primeiro->estimativa_serie, true);
+        return false !== $wpdb->update(
+            $wpdb->prefix . 'gc_lancamentos',
+            array('estimativa_serie' => wp_json_encode($mudancas + (is_array($atual) ? $atual : array()))),
+            array('id' => $primeiro_id)
+        );
+    }
+    
     public static function criar($dados) {
         global $wpdb;
         
@@ -121,8 +306,18 @@ class GC_Lancamento {
         
         // Calcular próxima recorrência se não for única
         if ($recorrencia !== 'unica') {
-            $data_proxima_recorrencia = self::calcular_proxima_recorrencia(current_time('mysql'), $recorrencia);
+            $data_proxima_recorrencia = self::calcular_proxima_recorrencia($data_criacao, $recorrencia);
         }
+        
+        $estimativa = array('valor_previsto' => null, 'valor_minimo' => null, 'valor_maximo' => null);
+        if ($recorrencia !== 'unica') {
+            $faixa = $tipo === 'despesa';
+            $estimativa = self::estimativa($dados['valor'], $faixa ? ($dados['valor_minimo'] ?? null) : null, $faixa ? ($dados['valor_maximo'] ?? null) : null);
+            if (is_wp_error($estimativa)) {
+                return $estimativa;
+            }
+        }
+        $parcelado = !empty($dados['parcelas']) && $dados['parcelas'] > 1;
         
         // Assumir um compromisso inclui aceitar os lembretes
         $precisa_aceite = GC_Compromisso::precisa_aceite($tipo, $recorrencia);
@@ -148,7 +343,13 @@ class GC_Lancamento {
             'descricao_curta' => sanitize_text_field($dados['descricao_curta']),
             'descricao_detalhada' => sanitize_textarea_field($dados['descricao_detalhada']),
             'valor' => $valor,
+            'valor_previsto' => $estimativa['valor_previsto'],
+            'valor_minimo' => $estimativa['valor_minimo'],
+            'valor_maximo' => $estimativa['valor_maximo'],
             'recorrencia' => $recorrencia,
+            'dia_vencimento' => $recorrencia !== 'unica' ? (int) substr($data_criacao, 8, 2) : null,
+            'parcela' => $parcelado ? (int) $dados['parcela'] : null,
+            'parcelas' => $parcelado ? (int) $dados['parcelas'] : null,
             'lancamento_pai_id' => isset($dados['lancamento_pai_id']) ? intval($dados['lancamento_pai_id']) : null,
             'data_proxima_recorrencia' => $data_proxima_recorrencia,
             'recorrencia_ativa' => ($recorrencia !== 'unica') ? 1 : 0,
@@ -433,8 +634,8 @@ class GC_Lancamento {
     }
     
     /**
-     * Toda despesa precisa de comprovante. A que o Laboratório prevê ao concluir uma tarefa e as
-     * ocorrências de uma série nascem sem ele: ficam previstas até alguém anexar
+     * Toda despesa precisa de comprovante para ser efetivada. As previstas para outro dia, as que o
+     * Laboratório prevê para uma tarefa e as ocorrências de uma série nascem sem ele
      */
     public static function falta_comprovante($lancamento) {
         return $lancamento->tipo === 'despesa' && empty($lancamento->anexos);
@@ -600,6 +801,15 @@ class GC_Lancamento {
             return self::erro_sem_aceite();
         }
         
+        $recorrencia_final = $dados['recorrencia'] ?? $lancamento->recorrencia;
+        $estimativa = null;
+        if (isset($dados['valor_previsto']) && $recorrencia_final !== 'unica' && ($dados['tipo'] ?? $lancamento->tipo) === 'despesa') {
+            $estimativa = self::estimativa($dados['valor_previsto'], $dados['valor_minimo'] ?? null, $dados['valor_maximo'] ?? null);
+            if (is_wp_error($estimativa)) {
+                return $estimativa;
+            }
+        }
+        
         // Preparar dados para atualização
         $update_data = array();
         
@@ -619,6 +829,27 @@ class GC_Lancamento {
             $update_data['valor'] = floatval($dados['valor']);
         }
         
+        $muda_valor = isset($update_data['valor']) && round($update_data['valor'], 2) !== (float) $lancamento->valor;
+        $em_serie = $lancamento->recorrencia !== 'unica' && self::tem_serie($lancamento);
+        if ($estimativa) {
+            // Enquanto o valor deste pagamento for só a estimativa, ele acompanha a mudança
+            $ainda_estimado = $lancamento->estado === 'previsto' && !$muda_valor
+                && ($lancamento->valor_previsto === null || (float) $lancamento->valor === (float) $lancamento->valor_previsto);
+            if ($ainda_estimado) {
+                $update_data = array('valor' => $estimativa['valor_previsto']) + $update_data + $estimativa;
+            } elseif (!$em_serie) {
+                $update_data += $estimativa;
+            }
+        } elseif ($muda_valor && !$em_serie && $lancamento->valor_minimo === null && $lancamento->valor_maximo === null && $recorrencia_final !== 'unica') {
+            $update_data['valor_previsto'] = $update_data['valor'];
+        }
+        
+        foreach (array('parcela', 'parcelas') as $campo) {
+            if (array_key_exists($campo, $dados)) {
+                $update_data[$campo] = $dados[$campo] ? (int) $dados[$campo] : null;
+            }
+        }
+        
         if (isset($dados['recorrencia'])) {
             $update_data['recorrencia'] = sanitize_text_field($dados['recorrencia']);
         }
@@ -630,6 +861,12 @@ class GC_Lancamento {
             }
             $update_data['recorrencia_ativa'] = $proxima ? 1 : 0;
             $update_data['data_proxima_recorrencia'] = $proxima;
+            $update_data['dia_vencimento'] = $proxima ? (int) substr($lancamento->data_criacao, 8, 2) : null;
+            if ($proxima && !$estimativa) {
+                $update_data['valor_previsto'] = $update_data['valor'] ?? (float) $lancamento->valor;
+            } elseif (!$proxima) {
+                $update_data['valor_previsto'] = $update_data['valor_minimo'] = $update_data['valor_maximo'] = null;
+            }
             $update_data['lembretes_aceitos_em'] = $precisa_aceite ? current_time('mysql') : null;
         }
         
@@ -637,9 +874,14 @@ class GC_Lancamento {
             $update_data['doacao_anonima'] = $dados['doacao_anonima'] ? 1 : 0;
         }
         
-        if (array_key_exists('data_prevista', $dados) && $lancamento->estado === 'previsto' && !self::tem_serie($lancamento)) {
+        if (array_key_exists('data_prevista', $dados) && $lancamento->estado === 'previsto' && !$em_serie) {
             list($update_data['data_criacao'], $update_data['data_expiracao']) = self::datas_da_previsao($dados['data_prevista'], $lancamento->projeto_id);
             $update_data['prazo_atual'] = $update_data['data_expiracao'];
+            // A série segue a data do primeiro pagamento
+            if ($recorrencia_final !== 'unica') {
+                $update_data['data_proxima_recorrencia'] = self::calcular_proxima_recorrencia($update_data['data_criacao'], $recorrencia_final);
+                $update_data['dia_vencimento'] = (int) substr($update_data['data_criacao'], 8, 2);
+            }
         }
         
         if (array_key_exists('anexos', $dados)) {
@@ -657,13 +899,17 @@ class GC_Lancamento {
             return new WP_Error('db_error', 'Erro ao atualizar lançamento no banco de dados');
         }
         
+        if ($estimativa && $em_serie) {
+            self::mudar_estimativa_da_serie($lancamento, $estimativa);
+        }
+        
         if ($precisa_aceite) {
             GC_Compromisso::enviar_confirmacao($id);
         }
         
         // Só entra no histórico o que foi gravado
-        foreach (array('tipo', 'valor', 'descricao_curta', 'descricao_detalhada') as $campo) {
-            if (isset($update_data[$campo]) && $lancamento->$campo != $update_data[$campo]) {
+        foreach (array('tipo', 'valor', 'valor_minimo', 'valor_maximo', 'descricao_curta', 'descricao_detalhada') as $campo) {
+            if (array_key_exists($campo, $update_data) && $lancamento->$campo != $update_data[$campo]) {
                 self::registrar_alteracao($id, $campo, $lancamento->$campo, $update_data[$campo], $motivo, $contestacao_id);
             }
         }
@@ -739,6 +985,7 @@ class GC_Lancamento {
         
         $certificado = array(
             'numero_unico' => $lancamento->numero_unico,
+            'pdf_url' => add_query_arg(array('action' => 'gc_certificado_pdf', 'id' => (int) $lancamento->id), admin_url('admin-ajax.php')),
             'tipo' => $lancamento->tipo,
             'autor' => $autor
                 ? $autor->display_name
@@ -834,25 +1081,15 @@ class GC_Lancamento {
     
     /**
      * Calcula a próxima data de recorrência
+     *
+     * @param int|null $dia Dia do mês da série, se for conhecido
      */
-    public static function calcular_proxima_recorrencia($data_base, $tipo_recorrencia) {
-        $data = new DateTime($data_base);
-        
-        switch ($tipo_recorrencia) {
-            case 'mensal':
-                $data->add(new DateInterval('P1M'));
-                break;
-            case 'trimestral':
-                $data->add(new DateInterval('P3M'));
-                break;
-            case 'anual':
-                $data->add(new DateInterval('P1Y'));
-                break;
-            default:
-                return null;
+    public static function calcular_proxima_recorrencia($data_base, $tipo_recorrencia, $dia = null) {
+        if (!isset(self::INTERVALOS[$tipo_recorrencia])) {
+            return null;
         }
         
-        return $data->format('Y-m-d H:i:s');
+        return self::somar_meses($data_base, self::INTERVALOS[$tipo_recorrencia], $dia);
     }
     
     /**
@@ -878,7 +1115,7 @@ class GC_Lancamento {
              AND recorrencia_ativa = 1 
              AND data_proxima_recorrencia <= %s 
              AND data_proxima_recorrencia IS NOT NULL
-             ORDER BY data_proxima_recorrencia ASC",
+             ORDER BY data_proxima_recorrencia ASC, id ASC",
             $data_limite
         ));
         
@@ -916,7 +1153,8 @@ class GC_Lancamento {
                 // Calcular próxima recorrência
                 $proxima_recorrencia = self::calcular_proxima_recorrencia(
                     $lancamento_original->data_proxima_recorrencia, 
-                    $lancamento_original->recorrencia
+                    $lancamento_original->recorrencia,
+                    $lancamento_original->dia_vencimento
                 );
                 
                 // Atualizar data para continuar o loop
@@ -952,7 +1190,7 @@ class GC_Lancamento {
             "SELECT * FROM $table_name
              WHERE projeto_id = %d AND recorrencia != 'unica' AND recorrencia_ativa = 1
              AND data_proxima_recorrencia IS NOT NULL AND data_proxima_recorrencia <= %s
-             ORDER BY data_proxima_recorrencia ASC",
+             ORDER BY data_proxima_recorrencia ASC, id ASC",
             $projeto_id,
             $data_fim
         ));
@@ -970,6 +1208,7 @@ class GC_Lancamento {
         foreach ($recorrentes as $recorrente) {
             $pai = $recorrente->lancamento_pai_id ?: $recorrente->id;
             $data = $recorrente->data_proxima_recorrencia;
+            $estimativa = self::estimativa_da_serie($recorrente);
             
             for ($i = 0; $data && $data <= $data_fim && $i < 100; $i++) {
                 $chave = $pai . '|' . substr($data, 0, 10);
@@ -978,13 +1217,17 @@ class GC_Lancamento {
                     $projetado->id = 0;
                     $projetado->lancamento_pai_id = $pai;
                     $projetado->estado = 'previsto';
+                    $projetado->valor = $estimativa['valor_previsto'];
+                    foreach ($estimativa as $campo => $valor) {
+                        $projetado->$campo = $valor;
+                    }
                     $projetado->data_criacao = $data;
                     $projetado->data_efetivacao = null;
                     $projetado->anexos = array();
                     $projetados[] = $projetado;
                 }
                 $vistas[$chave] = true;
-                $data = self::calcular_proxima_recorrencia($data, $recorrente->recorrencia);
+                $data = self::calcular_proxima_recorrencia($data, $recorrente->recorrencia, $recorrente->dia_vencimento);
             }
         }
         
@@ -1006,7 +1249,8 @@ class GC_Lancamento {
         $data_expiracao = date('Y-m-d H:i:s', strtotime($data_recorrencia . " +{$prazo_efetivacao} hours"));
         
         // Calcular próxima recorrência para este novo lançamento
-        $proxima_recorrencia = self::calcular_proxima_recorrencia($data_recorrencia, $lancamento_original->recorrencia);
+        $proxima_recorrencia = self::calcular_proxima_recorrencia($data_recorrencia, $lancamento_original->recorrencia, $lancamento_original->dia_vencimento);
+        $estimativa = self::estimativa_da_serie($lancamento_original);
         
         $lancamento = array(
             'numero_unico' => $numero_unico,
@@ -1014,9 +1258,13 @@ class GC_Lancamento {
             'projeto_origem_id' => $lancamento_original->projeto_origem_id,
             'doacao_anonima' => $lancamento_original->doacao_anonima,
             'tipo' => $lancamento_original->tipo,
-            'descricao_curta' => $lancamento_original->descricao_curta,
+            'descricao_curta' => $estimativa['descricao_curta'],
             'descricao_detalhada' => $lancamento_original->descricao_detalhada,
-            'valor' => floatval($lancamento_original->valor),
+            'valor' => $estimativa['valor_previsto'],
+            'valor_previsto' => $estimativa['valor_previsto'],
+            'valor_minimo' => $estimativa['valor_minimo'],
+            'valor_maximo' => $estimativa['valor_maximo'],
+            'dia_vencimento' => $lancamento_original->dia_vencimento,
             'recorrencia' => $lancamento_original->recorrencia,
             'lancamento_pai_id' => $lancamento_pai_id,
             'data_proxima_recorrencia' => $proxima_recorrencia,

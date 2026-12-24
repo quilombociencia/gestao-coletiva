@@ -76,7 +76,7 @@ if ($action === 'ver' && !empty($numero)) {
                         <div class="gc-info-item">
                             <label><?php _e('Recorrência:', 'gestao-coletiva'); ?></label>
                             <span>
-                                <?php echo esc_html(ucfirst($lancamento->recorrencia)); ?>
+                                <?php echo esc_html(GC_Lancamento::texto_recorrencia($lancamento)); ?>
                                 <?php if ($lancamento->recorrencia !== 'unica'): ?>
                                     <?php if ($lancamento->recorrencia_ativa): ?>
                                         <span class="gc-badge gc-badge-success"><?php _e('Ativa', 'gestao-coletiva'); ?></span>

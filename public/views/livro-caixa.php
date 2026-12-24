@@ -123,6 +123,7 @@ if ($incluir_previsoes) {
                         <span class="gc-label"><?php _e('Saídas Previstas:', 'gestao-coletiva'); ?></span>
                         <span class="gc-valor gc-negativo gc-previsto">
                             -R$ <?php echo number_format($relatorio['movimentacao_prevista']['despesas'], 2, ',', '.'); ?>
+                            <?php if ($variacao = GC_Relatorio::texto_variacao($relatorio['movimentacao_prevista']['despesas_minimo'], $relatorio['movimentacao_prevista']['despesas_maximo'])): ?><br><small><?php echo esc_html($variacao); ?></small><?php endif; ?>
                         </span>
                     </div>
                     
@@ -130,6 +131,7 @@ if ($incluir_previsoes) {
                         <span class="gc-label"><?php _e('Saldo Previsto:', 'gestao-coletiva'); ?></span>
                         <span class="gc-valor gc-valor-destaque <?php echo ($relatorio['saldo_previsto'] >= 0) ? 'gc-positivo' : 'gc-negativo'; ?>">
                             <?php echo gc_valor_em_reais($relatorio['saldo_previsto']); ?>
+                            <?php if ($variacao = GC_Relatorio::texto_variacao($relatorio['saldo_previsto_minimo'], $relatorio['saldo_previsto_maximo'])): ?><br><small><?php echo esc_html($variacao); ?></small><?php endif; ?>
                         </span>
                     </div>
                 </div>
@@ -167,6 +169,12 @@ if ($incluir_previsoes) {
             <?php endif; ?>
         </div>
     </div>
+    
+    <?php $coletivo_id = (int) get_option('gc_projeto_padrao_id', 1); ?>
+    <p>
+        <a class="gc-btn gc-btn-primary" rel="nofollow" href="<?php echo esc_url(GC_Relatorio_Elaborado::url_pdf('prestacao', $data_inicio, $data_fim, $coletivo_id)); ?>"><?php _e('Prestação de contas em PDF', 'gestao-coletiva'); ?></a>
+        <a class="gc-btn gc-btn-outline" rel="nofollow" href="<?php echo esc_url(GC_Relatorio_Elaborado::url_pdf('previsao', current_time('Y-m-01'), current_datetime()->modify('first day of this month')->modify('+11 months')->format('Y-m-t'), $coletivo_id)); ?>"><?php _e('Previsão de 12 meses em PDF', 'gestao-coletiva'); ?></a>
+    </p>
     
     <!-- Gráfico de evolução -->
     <?php if (!empty($relatorio['evolucao_diaria'])): ?>
@@ -291,6 +299,7 @@ if ($incluir_previsoes) {
                                     <span class="gc-valor gc-negativo <?php echo $eh_previsto ? 'gc-previsto' : ''; ?>">
                                         R$ <?php echo number_format($lancamento->valor, 2, ',', '.'); ?>
                                     </span>
+                                    <?php if ($faixa = GC_Lancamento::texto_faixa($lancamento)): ?><br><small><?php echo esc_html($faixa); ?></small><?php endif; ?>
                                 <?php else: ?>
                                     <span class="gc-valor-vazio">-</span>
                                 <?php endif; ?>

@@ -132,7 +132,7 @@ jQuery(document).ready(function($) {
             success: function(response) {
                 if (response.success) {
                     var lancamento = response.data;
-                    var message = 'Lançamento criado com sucesso!\n\n';
+                    var message = (lancamento.message || 'Lançamento criado com sucesso!') + '\n\n';
                     message += 'Número: #' + lancamento.numero_unico + '\n';
                     message += 'Guarde este número para consultas futuras.';
                     alert(message);
@@ -625,7 +625,8 @@ jQuery(document).ready(function($) {
         html += '</div>';
         
         html += '<div class="gc-certificado-actions no-print">';
-        html += '<button type="button" class="gc-btn gc-btn-primary" onclick="gc_imprimirCertificado()">🖨️ Imprimir ou salvar em PDF</button>';
+        html += '<a class="gc-btn gc-btn-primary" href="' + gc_escapar(certificado.pdf_url) + '">Baixar PDF</a>';
+        html += ' <button type="button" class="gc-btn gc-btn-outline" onclick="gc_imprimirCertificado()">🖨️ Imprimir</button>';
         html += ' <button type="button" class="gc-btn gc-btn-outline gc-fechar-modal">❌ Fechar</button>';
         html += '</div>';
         html += '</div>';
@@ -937,12 +938,16 @@ jQuery(document).ready(function($) {
         html += '<p><label>Valor (R$):<br>';
         html += '<input type="number" name="valor" min="0.01" step="0.01" required class="regular-text" style="width: 200px;"></label></p>';
         
+        if (tipo === 'despesa') {
+            html += '<div class="gc-pagamento-campos"></div>';
+        }
+        
         // Visitante não envia arquivos
         if (typeof gc_ajax !== 'undefined' && gc_ajax.is_logged_in) {
             html += '<p><label>Comprovante' + (tipo === 'despesa' ? '' : ' (opcional)') + ':<br>';
             html += '<input type="file" name="anexos[]" multiple accept=".pdf,.jpg,.jpeg,.png,.gif"' + (tipo === 'despesa' ? ' required' : '') + '></label><br>';
             html += '<small>PDF, JPG, PNG ou GIF; pode ser mais de um arquivo. ' + (tipo === 'despesa'
-                ? 'Qualquer pessoa que possa ver o fundo poderá abrir.'
+                ? '<span class="gc-ajuda-comprovante"></span>'
                 : 'Só você e quem cuida do fundo podem abrir.') + '</small></p>';
         } else if (tipo === 'receita') {
             html += '<p><small>Para anexar um comprovante, entre na sua conta.</small></p>';
@@ -989,6 +994,10 @@ jQuery(document).ready(function($) {
         html += '</form>';
         
         gc_abrir_modal(html);
+        if (tipo === 'despesa') {
+            var $form = $('#gc-form-lancamento-publico');
+            gc_campos_pagamento($form, $form.find('.gc-pagamento-campos'));
+        }
     }
     
     window.gc_abrir_modal_buscar_simples = function() {
@@ -1077,7 +1086,9 @@ jQuery(document).ready(function($) {
         var button = $(this);
         var lancamentoId = button.data('id');
         
-        if (!confirm('Tem certeza que deseja cancelar esta recorrência? Esta ação não pode ser desfeita.')) {
+        var rotulo = button.text();
+        
+        if (!confirm(button.data('confirmar') || 'Tem certeza que deseja cancelar esta recorrência? Esta ação não pode ser desfeita.')) {
             return;
         }
         
@@ -1100,12 +1111,12 @@ jQuery(document).ready(function($) {
                     location.reload();
                 } else {
                     alert('Erro: ' + response.data);
-                    button.prop('disabled', false).text('Cancelar Recorrência');
+                    button.prop('disabled', false).text(rotulo);
                 }
             },
             error: function() {
                 alert('Erro de conexão. Tente novamente.');
-                button.prop('disabled', false).text('Cancelar Recorrência');
+                button.prop('disabled', false).text(rotulo);
             }
         });
     });

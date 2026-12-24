@@ -58,6 +58,8 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                             <th scope="row"><?php _e('Valor:', 'gestao-coletiva'); ?></th>
                             <td class="gc-valor <?php echo ($lancamento->tipo == 'receita') ? 'gc-positivo' : 'gc-negativo'; ?>">
                                 <strong>R$ <?php echo number_format($lancamento->valor, 2, ',', '.'); ?></strong>
+                                <?php if ($faixa = GC_Lancamento::texto_faixa($lancamento)): ?><br><small><?php printf(esc_html__('Estimativa: %s', 'gestao-coletiva'), esc_html($faixa)); ?></small><?php endif; ?>
+                                <?php if ($lancamento->tipo === 'despesa' && $lancamento->valor_previsto !== null && (float) $lancamento->valor_previsto !== (float) $lancamento->valor): ?><br><small><?php printf(esc_html__('Valor esperado: %s', 'gestao-coletiva'), esc_html(gc_valor_em_reais($lancamento->valor_previsto))); ?></small><?php endif; ?>
                             </td>
                         </tr>
                         <tr>
@@ -67,7 +69,7 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                         <tr>
                             <th scope="row"><?php _e('Recorrência:', 'gestao-coletiva'); ?></th>
                             <td>
-                                <?php echo esc_html(ucfirst($lancamento->recorrencia)); ?>
+                                <?php echo esc_html(GC_Lancamento::texto_recorrencia($lancamento)); ?>
                                 <?php if ($lancamento->recorrencia !== 'unica'): ?>
                                     <?php if ($lancamento->recorrencia_ativa): ?>
                                         <span class="gc-badge gc-badge-success"><?php _e('Ativa', 'gestao-coletiva'); ?></span>
@@ -216,6 +218,17 @@ $contador_contestacoes = GC_Lancamento::contar_contestacoes($id);
                     <?php endif; ?>
                     
                     <!-- Ações de Recorrência -->
+                    <?php if ($lancamento->parcelas > 1 && GC_Lancamento::eh_autor_ou_administra($lancamento)
+                        && array_filter(GC_Lancamento::listar_serie_recorrencia($id), function($parcela) { return $parcela->estado === 'previsto'; })): ?>
+                        <button type="button" class="button button-secondary gc-cancelar-recorrencia" data-id="<?php echo $id; ?>" data-confirmar="<?php esc_attr_e('Cancelar todas as parcelas que ainda estão previstas?', 'gestao-coletiva'); ?>">
+                            <?php _e('Cancelar Parcelas Previstas', 'gestao-coletiva'); ?>
+                        </button>
+                    <?php endif; ?>
+                    <?php if ($lancamento->parcelas > 1): ?>
+                        <button type="button" class="button gc-ver-serie-recorrencia" data-id="<?php echo $id; ?>">
+                            <?php _e('Ver Todas as Parcelas', 'gestao-coletiva'); ?>
+                        </button>
+                    <?php endif; ?>
                     <?php if ($lancamento->recorrencia !== 'unica'): ?>
                         <?php if ($lancamento->recorrencia_ativa && GC_Lancamento::eh_autor_ou_administra($lancamento)): ?>
                             <button type="button" class="button button-secondary gc-cancelar-recorrencia" data-id="<?php echo $id; ?>">

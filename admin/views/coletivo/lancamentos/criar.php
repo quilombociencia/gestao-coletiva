@@ -76,7 +76,12 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
                 </td>
             </tr>
             
-            <tr>
+            <tr id="tr-pagamento">
+                <th scope="row"><?php _e('Pagamento', 'gestao-coletiva'); ?></th>
+                <td id="gc-pagamento-campos"></td>
+            </tr>
+            
+            <tr id="tr-recorrencia">
                 <th scope="row">
                     <label for="recorrencia"><?php _e('Recorrência', 'gestao-coletiva'); ?></label>
                 </th>
@@ -97,7 +102,7 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
                 </th>
                 <td>
                     <input type="file" name="anexos[]" id="anexos" multiple accept=".pdf,.jpg,.jpeg,.png,.gif">
-                    <p class="description"><span id="gc-ajuda-anexos"></span> <?php _e('PDF, JPG, PNG ou GIF; pode ser mais de um arquivo.', 'gestao-coletiva'); ?></p>
+                    <p class="description"><span class="gc-ajuda-comprovante"></span> <?php _e('PDF, JPG, PNG ou GIF; pode ser mais de um arquivo.', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
         </table>
@@ -139,14 +144,19 @@ $tipo_default = isset($_GET['tipo']) ? sanitize_text_field($_GET['tipo']) : 'rec
 
 <script type="text/javascript">
 jQuery(document).ready(function($) {
+    var atualizarPagamento = gc_campos_pagamento($('#gc-form-lancamento'), $('#gc-pagamento-campos'));
+    
     // Mostrar/ocultar campos baseado no tipo
     $('#tipo').on('change', function() {
         var tipo = $(this).val();
         
-        $('#anexos').prop('required', tipo === 'despesa');
-        $('#gc-ajuda-anexos').text(tipo === 'despesa'
-            ? <?php echo wp_json_encode(__('Obrigatório para despesas. Qualquer pessoa que possa ver o fundo poderá abrir.', 'gestao-coletiva')); ?>
-            : <?php echo wp_json_encode(__('Opcional. Só quem registrou e quem cuida do fundo podem abrir.', 'gestao-coletiva')); ?>);
+        $('#anexos').prop('required', false);
+        $('.gc-ajuda-comprovante').text(<?php echo wp_json_encode(__('Opcional. Só quem registrou e quem cuida do fundo podem abrir.', 'gestao-coletiva')); ?>);
+        $('#valor')[0].setCustomValidity('');
+        $('#tr-pagamento').toggle(tipo === 'despesa');
+        $('#tr-recorrencia').toggle(tipo === 'receita');
+        $('#gc-pagamento-campos').prop('hidden', tipo !== 'despesa');
+        atualizarPagamento();
         
         if (tipo === 'despesa') {
             $('#tr-doacao-anonima').hide();

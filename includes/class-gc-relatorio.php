@@ -275,6 +275,9 @@ class GC_Relatorio {
             'movimentacao_prevista' => $movimentacao_prevista,
             'saldo_realizado' => $saldo_realizado,
             'saldo_previsto' => $saldo_previsto,
+            // Se as despesas estimadas chegarem ao máximo, ou ficarem no mínimo
+            'saldo_previsto_minimo' => $saldo_realizado + $movimentacao_prevista['saldo_minimo'],
+            'saldo_previsto_maximo' => $saldo_realizado + $movimentacao_prevista['saldo_maximo'],
             'lancamentos_realizados' => $lancamentos_realizados,
             'lancamentos_previstos' => $lancamentos_previstos,
             'evolucao_diaria' => $evolucao_diaria,
@@ -316,13 +319,32 @@ class GC_Relatorio {
         );
     }
     
-    private static function somar_lancamentos($lancamentos) {
-        $soma = array('receitas' => 0.0, 'despesas' => 0.0);
+    /**
+     * Totais dos previstos. As despesas têm também o mínimo e o máximo estimados
+     */
+    public static function somar_lancamentos($lancamentos) {
+        $soma = array('receitas' => 0.0, 'despesas' => 0.0, 'despesas_minimo' => 0.0, 'despesas_maximo' => 0.0);
         foreach ($lancamentos as $lancamento) {
-            $soma[$lancamento->tipo === 'receita' ? 'receitas' : 'despesas'] += (float) $lancamento->valor;
+            if ($lancamento->tipo === 'receita') {
+                $soma['receitas'] += (float) $lancamento->valor;
+                continue;
+            }
+            list($minimo, $maximo) = GC_Lancamento::faixa($lancamento);
+            $soma['despesas'] += (float) $lancamento->valor;
+            $soma['despesas_minimo'] += $minimo;
+            $soma['despesas_maximo'] += $maximo;
         }
         
-        return $soma + array('saldo' => $soma['receitas'] - $soma['despesas']);
+        return $soma + array(
+            'saldo' => $soma['receitas'] - $soma['despesas'],
+            'saldo_minimo' => $soma['receitas'] - $soma['despesas_maximo'],
+            'saldo_maximo' => $soma['receitas'] - $soma['despesas_minimo']
+        );
+    }
+    
+    /** "R$ 80,00 a R$ 120,00", ou vazio se não há variação */
+    public static function texto_variacao($minimo, $maximo) {
+        return round($minimo, 2) === round($maximo, 2) ? '' : gc_valor_em_reais($minimo) . ' a ' . gc_valor_em_reais($maximo);
     }
     
     /**

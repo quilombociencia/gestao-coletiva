@@ -142,7 +142,15 @@ if (!empty($numero_busca)) {
                                 <span class="gc-valor gc-valor-<?php echo esc_attr($lancamento_detalhado->tipo); ?>">
                                     R$ <?php echo number_format($lancamento_detalhado->valor, 2, ',', '.'); ?>
                                 </span>
+                                <?php if ($faixa = GC_Lancamento::texto_faixa($lancamento_detalhado)): ?><small>(<?php printf(esc_html__('estimativa: %s', 'gestao-coletiva'), esc_html($faixa)); ?>)</small><?php endif; ?>
                             </div>
+                            
+                            <?php if ($lancamento_detalhado->parcelas > 1 || $lancamento_detalhado->recorrencia !== 'unica'): ?>
+                            <div class="gc-detail-item">
+                                <strong><?php _e('Forma:', 'gestao-coletiva'); ?></strong>
+                                <?php echo esc_html(GC_Lancamento::texto_recorrencia($lancamento_detalhado)); ?>
+                            </div>
+                            <?php endif; ?>
                             
                             <div class="gc-detail-item">
                                 <strong><?php _e('Data:', 'gestao-coletiva'); ?></strong>
@@ -203,6 +211,20 @@ if (!empty($numero_busca)) {
                                             class="gc-button gc-button-secondary gc-cancelar-recorrencia">
                                         <?php _e('Cancelar Recorrência', 'gestao-coletiva'); ?>
                                     </button>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                            
+                            <?php if ($lancamento_detalhado->tipo === 'despesa' && GC_Lancamento::eh_autor_ou_administra($lancamento_detalhado)): ?>
+                                <?php if ($lancamento_detalhado->recorrencia !== 'unica' && $lancamento_detalhado->recorrencia_ativa): ?>
+                                <button type="button" data-id="<?php echo $lancamento_detalhado->id; ?>"
+                                        class="gc-button gc-button-secondary gc-cancelar-recorrencia">
+                                    <?php _e('Cancelar Recorrência', 'gestao-coletiva'); ?>
+                                </button>
+                                <?php elseif ($lancamento_detalhado->parcelas > 1 && $lancamento_detalhado->estado === 'previsto'): ?>
+                                <button type="button" data-id="<?php echo $lancamento_detalhado->id; ?>" data-confirmar="<?php esc_attr_e('Cancelar todas as parcelas que ainda estão previstas?', 'gestao-coletiva'); ?>"
+                                        class="gc-button gc-button-secondary gc-cancelar-recorrencia">
+                                    <?php _e('Cancelar Parcelas Previstas', 'gestao-coletiva'); ?>
+                                </button>
                                 <?php endif; ?>
                             <?php endif; ?>
                             
@@ -299,6 +321,8 @@ if (!empty($numero_busca)) {
                         <td><?php echo esc_html($lancamento->descricao_curta); ?></td>
                         <td class="gc-valor gc-valor-<?php echo esc_attr($lancamento->tipo); ?>">
                             R$ <?php echo number_format($lancamento->valor, 2, ',', '.'); ?>
+                            <?php if ($lancamento->parcelas > 1 || $lancamento->recorrencia !== 'unica'): ?><br><small><?php echo esc_html(GC_Lancamento::texto_recorrencia($lancamento)); ?></small><?php endif; ?>
+                            <?php if ($faixa = GC_Lancamento::texto_faixa($lancamento)): ?><br><small><?php echo esc_html($faixa); ?></small><?php endif; ?>
                         </td>
                         <td>
                             <span class="gc-estado gc-estado-<?php echo esc_attr($lancamento->estado); ?>">

@@ -276,7 +276,10 @@ $configuracoes = array(
                 <th scope="row"><label for="texto_aceite_lembrete"><?php _e('Texto da concordância', 'gestao-coletiva'); ?></label></th>
                 <td>
                     <textarea name="texto_aceite_lembrete" id="texto_aceite_lembrete" rows="2" class="large-text"><?php echo esc_textarea(GC_Compromisso::config('texto_aceite_lembrete')); ?></textarea>
-                    <p class="description"><?php _e('A pessoa precisa marcar para assumir a contribuição recorrente. {lembretes} vira a quantidade e os dias definidos acima, por exemplo: um (01) lembrete por e-mail, 3 dias antes da data de recorrência. Vazio volta ao texto padrão.', 'gestao-coletiva'); ?></p>
+                    <p class="description"><?php _e('A pessoa precisa marcar para assumir a contribuição recorrente. {lembretes} mostra a quantidade e os dias do campo "Quando enviar os lembretes"; {quando} mostra só os dias. Vazio volta ao texto padrão.', 'gestao-coletiva'); ?></p>
+                    <?php if (GC_Compromisso::dias()): ?>
+                    <p class="description"><strong><?php _e('Com o que está salvo, a pessoa lê:', 'gestao-coletiva'); ?></strong> <?php echo esc_html(GC_Compromisso::texto_aceite()); ?></p>
+                    <?php endif; ?>
                 </td>
             </tr>
             <tr>
@@ -287,7 +290,7 @@ $configuracoes = array(
                 <th scope="row"><label for="lembrete_texto"><?php _e('Texto do lembrete', 'gestao-coletiva'); ?></label></th>
                 <td>
                     <textarea name="lembrete_texto" id="lembrete_texto" rows="14" class="large-text"><?php echo esc_textarea(GC_Compromisso::config('lembrete_texto')); ?></textarea>
-                    <p class="description"><?php _e('O site preenche: {nome}, {projeto}, {valor}, {data}, {frequencia}, {numero}, {chave_pix}, {beneficiario}, {aviso_coletivo}, {instrucao} e {link}. A linha de um dado que não existe é retirada. Vazio volta ao texto padrão.', 'gestao-coletiva'); ?></p>
+                    <p class="description"><?php _e('O site preenche: {nome}, {projeto}, {valor}, {data}, {frequencia}, {lembretes}, {quando}, {numero}, {chave_pix}, {beneficiario}, {aviso_coletivo}, {instrucao} e {link}. A linha de um dado que não existe é retirada. Vazio volta ao texto padrão.', 'gestao-coletiva'); ?></p>
                 </td>
             </tr>
         </table>

@@ -280,6 +280,8 @@ class GC_Relatorio {
             'saldo_previsto_maximo' => $saldo_realizado + $movimentacao_prevista['saldo_maximo'],
             'lancamentos_realizados' => $lancamentos_realizados,
             'lancamentos_previstos' => $lancamentos_previstos,
+            // Fora dos saldos: eram esperados e o prazo passou sem confirmação
+            'nao_confirmados' => self::obter_nao_confirmados($data_inicio, $data_fim, $projeto_id),
             'evolucao_diaria' => $evolucao_diaria,
             'total_lancamentos' => count($lancamentos_realizados) + count($lancamentos_previstos)
         );
@@ -371,6 +373,40 @@ class GC_Relatorio {
             'estado' => 'previsto',
             'order' => 'data_criacao ASC'
         ));
+    }
+    
+    /**
+     * Previstos que expiraram no período. Versões antigas criavam cópias da mesma ocorrência de uma
+     * série: cada ocorrência conta uma vez, e nenhuma se outra cópia foi confirmada ou ainda está prevista
+     */
+    private static function obter_nao_confirmados($data_inicio, $data_fim, $projeto_id) {
+        global $wpdb;
+        
+        $expirados = GC_Lancamento::listar(array(
+            'projeto_id' => $projeto_id,
+            'data_inicio' => $data_inicio,
+            'data_fim' => $data_fim,
+            'estado' => 'expirado',
+            'order' => 'data_criacao ASC, id ASC'
+        ));
+        if (!$expirados) {
+            return array();
+        }
+        
+        $vistas = array_fill_keys($wpdb->get_col($wpdb->prepare(
+            "SELECT DISTINCT CONCAT(COALESCE(NULLIF(lancamento_pai_id, 0), id), '|', DATE(data_criacao))
+             FROM {$wpdb->prefix}gc_lancamentos
+             WHERE projeto_id = %d AND estado NOT IN ('expirado', 'cancelado')
+             AND data_criacao BETWEEN %s AND %s",
+            $projeto_id, substr($data_inicio, 0, 10) . ' 00:00:00', substr($data_fim, 0, 10) . ' 23:59:59'
+        )), true);
+        
+        return array_values(array_filter($expirados, function($lancamento) use (&$vistas) {
+            $chave = ($lancamento->lancamento_pai_id ?: $lancamento->id) . '|' . substr($lancamento->data_criacao, 0, 10);
+            $repetido = isset($vistas[$chave]);
+            $vistas[$chave] = true;
+            return !$repetido;
+        }));
     }
     
     /**

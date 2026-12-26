@@ -328,6 +328,13 @@ if ($incluir_previsoes) {
             <?php endif; ?>
         </div>
     </div>
+    
+    <?php if ($eh_relatorio_previsao && ($blocos = GC_Relatorio_Elaborado::nao_confirmados($relatorio))): ?>
+    <div class="gc-relatorio-elaborado">
+        <?php echo GC_Relatorio_Elaborado::html_blocos($blocos); ?>
+    </div>
+    <?php echo GC_Relatorio_Elaborado::estilo(); ?>
+    <?php endif; ?>
 </div>
 
 <script type="text/javascript">

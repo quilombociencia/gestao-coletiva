@@ -7,6 +7,12 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 > **Nota sobre Desenvolvimento**: Este plugin foi desenvolvido com auxílio do modelo de IA Claude (Anthropic) para otimização de código, debugging e implementação de funcionalidades. O Claude foi utilizado como ferramenta de desenvolvimento, mas não possui co-autoria ou responsabilidade sobre o projeto.
 
+## [2.9.0] - 2026-12-26
+
+### Adicionado
+- Relatório de previsão e livro-caixa com previsões: seção "Previstos e não confirmados", com as receitas e despesas que expiraram no período. Cópias da mesma ocorrência contam uma vez. Os saldos não mudam, e os cancelados ficam de fora
+- Comparação por mês, até o mês atual, entre o que se esperava, o que se realizou e o que não se confirmou
+
 ## [2.8.0] - 2026-12-24
 
 ### Adicionado

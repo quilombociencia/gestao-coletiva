@@ -307,6 +307,7 @@ class GC_Relatorio_Elaborado {
             )));
         }, $meses), null, __('Soma o que já foi realizado e o que está previsto. No pior caso, as despesas estimadas chegam ao máximo; no melhor, ficam no mínimo.', 'gestao-coletiva'));
         
+        $blocos = array_merge($blocos, self::nao_confirmados($dados));
         $blocos[] = self::recorrentes($projeto_id);
         $blocos[] = self::parcelamentos($projeto_id);
         
@@ -332,6 +333,73 @@ class GC_Relatorio_Elaborado {
         ));
         
         return $blocos;
+    }
+    
+    /**
+     * O que se esperava e o que aconteceu, até o mês atual, e os previstos que expiraram
+     *
+     * @param array $dados De GC_Relatorio::gerar_relatorio_previsao
+     */
+    public static function nao_confirmados($dados) {
+        $hoje = current_time('Y-m-d');
+        if (substr($dados['periodo']['inicio'], 0, 10) > $hoje) {
+            return array();
+        }
+        
+        $meses = array();
+        foreach (array('realizado' => 'lancamentos_realizados', 'previsto' => 'lancamentos_previstos', 'nao_confirmado' => 'nao_confirmados') as $situacao => $lista) {
+            foreach ($dados[$lista] as $lancamento) {
+                $mes = substr($lancamento->data_criacao, 0, 7);
+                if ($mes <= substr($hoje, 0, 7)) {
+                    $meses[$mes][$lancamento->tipo][$situacao] = ($meses[$mes][$lancamento->tipo][$situacao] ?? 0.0) + (float) $lancamento->valor;
+                }
+            }
+        }
+        ksort($meses);
+        
+        $linhas = array();
+        $total = array_fill(0, 6, 0.0);
+        foreach ($meses as $mes => $tipos) {
+            $valores = array();
+            foreach (array('receita', 'despesa') as $tipo) {
+                $partes = $tipos[$tipo] ?? array();
+                array_push($valores, array_sum($partes), $partes['realizado'] ?? 0.0, $partes['nao_confirmado'] ?? 0.0);
+            }
+            foreach ($valores as $i => $valor) {
+                $total[$i] += $valor;
+            }
+            $linhas[] = array_merge(array(mysql2date('M/Y', "$mes-01")), array_map(array(__CLASS__, 'reais'), $valores));
+        }
+        
+        $soma = GC_Relatorio::somar_lancamentos($dados['nao_confirmados']);
+        return array(
+            self::tabela(__('Esperado e realizado', 'gestao-coletiva'), array(
+                array(__('Mês', 'gestao-coletiva'), 13, 'L'),
+                array(__('Receitas esperadas', 'gestao-coletiva'), 14.5, 'R'),
+                array(__('Realizadas', 'gestao-coletiva'), 14.5, 'R'),
+                array(__('Não confirmadas', 'gestao-coletiva'), 14.5, 'R'),
+                array(__('Despesas esperadas', 'gestao-coletiva'), 14.5, 'R'),
+                array(__('Realizadas', 'gestao-coletiva'), 14.5, 'R'),
+                array(__('Não confirmadas', 'gestao-coletiva'), 14.5, 'R')
+            ), $linhas, array_merge(array(__('Total', 'gestao-coletiva')), array_map(array(__CLASS__, 'reais'), $total)),
+            __('Até o mês atual. O esperado soma o realizado, o que ainda está previsto e o que não se confirmou.', 'gestao-coletiva')),
+            self::tabela(__('Previstos e não confirmados', 'gestao-coletiva'), array(
+                array(__('Data', 'gestao-coletiva'), 13, 'L'),
+                array(__('Descrição', 'gestao-coletiva'), 41, 'L'),
+                array(__('Forma', 'gestao-coletiva'), 16, 'L'),
+                array(__('Receita', 'gestao-coletiva'), 15, 'R'),
+                array(__('Despesa', 'gestao-coletiva'), 15, 'R')
+            ), array_map(function($lancamento) {
+                return array(
+                    mysql2date('d/m/Y', $lancamento->data_criacao),
+                    $lancamento->descricao_curta,
+                    GC_Lancamento::texto_recorrencia($lancamento),
+                    $lancamento->tipo === 'receita' ? self::reais($lancamento->valor) : '',
+                    $lancamento->tipo === 'despesa' ? self::reais($lancamento->valor) : ''
+                );
+            }, $dados['nao_confirmados']), array(__('Total', 'gestao-coletiva'), '', '', self::reais($soma['receitas']), self::reais($soma['despesas'])),
+            __('Lançamentos que expiraram sem confirmação. Não entram nos saldos.', 'gestao-coletiva'))
+        );
     }
     
     /** Em que mês o dinheiro pode faltar */
@@ -672,44 +740,61 @@ class GC_Relatorio_Elaborado {
                     <p><?php echo esc_html(self::texto_periodo($relatorio)); ?></p>
                 </div>
             </div>
-            <?php foreach ($relatorio['blocos'] as $bloco): ?>
-                <?php if (!empty($bloco['titulo'])): ?><h4><?php echo esc_html($bloco['titulo']); ?></h4><?php endif; ?>
-                
-                <?php if ($bloco['tipo'] === 'resumo'): ?>
-                    <div class="gc-rel-resumo">
-                        <?php foreach ($bloco['itens'] as $item): ?>
-                        <div>
-                            <span><?php echo esc_html($item[0]); ?></span>
-                            <strong><?php echo esc_html(self::valor_do_resumo($item[1])); ?></strong>
-                            <?php if (!empty($item[2])): ?><small><?php echo esc_html($item[2]); ?></small><?php endif; ?>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                <?php elseif ($bloco['tipo'] === 'aviso'): ?>
-                    <p class="gc-rel-aviso" role="note"><?php echo esc_html($bloco['texto']); ?></p>
-                <?php elseif ($bloco['tipo'] === 'grafico'): ?>
-                    <div class="gc-rel-grafico" role="img" aria-label="<?php echo esc_attr($bloco['titulo']); ?>"><?php echo $bloco['svg']; // montado aqui, com textos escapados ?></div>
-                <?php elseif (!$bloco['linhas']): ?>
-                    <p class="gc-rel-nota"><?php _e('Nada no período.', 'gestao-coletiva'); ?></p>
-                <?php else: ?>
-                    <div class="gc-rel-rolagem">
-                    <table>
-                        <thead><tr><?php foreach ($bloco['colunas'] as $coluna): ?><th scope="col" class="gc-rel-<?php echo $coluna[2]; ?>"><?php echo esc_html($coluna[0]); ?></th><?php endforeach; ?></tr></thead>
-                        <tbody>
-                        <?php foreach ($bloco['linhas'] as $linha): ?>
-                            <tr><?php foreach ($linha as $i => $celula): ?><td class="gc-rel-<?php echo $bloco['colunas'][$i][2]; ?>"><?php echo esc_html($celula); ?></td><?php endforeach; ?></tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                        <?php if ($bloco['rodape']): ?>
-                        <tfoot><tr><?php foreach ($bloco['rodape'] as $i => $celula): ?><td class="gc-rel-<?php echo $bloco['colunas'][$i][2]; ?>"><?php echo esc_html($celula); ?></td><?php endforeach; ?></tr></tfoot>
-                        <?php endif; ?>
-                    </table>
-                    </div>
-                <?php endif; ?>
-                
-                <?php if (!empty($bloco['nota'])): ?><p class="gc-rel-nota"><?php echo esc_html($bloco['nota']); ?></p><?php endif; ?>
-            <?php endforeach; ?>
+            <?php echo self::html_blocos($relatorio['blocos']); ?>
         </div>
+        <?php echo self::estilo(); ?>
+        <?php
+        return ob_get_clean();
+    }
+    
+    /** Só os blocos, para usar também dentro de outras páginas */
+    public static function html_blocos($blocos) {
+        ob_start();
+        ?>
+        <?php foreach ($blocos as $bloco): ?>
+            <?php if (!empty($bloco['titulo'])): ?><h4><?php echo esc_html($bloco['titulo']); ?></h4><?php endif; ?>
+            
+            <?php if ($bloco['tipo'] === 'resumo'): ?>
+                <div class="gc-rel-resumo">
+                    <?php foreach ($bloco['itens'] as $item): ?>
+                    <div>
+                        <span><?php echo esc_html($item[0]); ?></span>
+                        <strong><?php echo esc_html(self::valor_do_resumo($item[1])); ?></strong>
+                        <?php if (!empty($item[2])): ?><small><?php echo esc_html($item[2]); ?></small><?php endif; ?>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php elseif ($bloco['tipo'] === 'aviso'): ?>
+                <p class="gc-rel-aviso" role="note"><?php echo esc_html($bloco['texto']); ?></p>
+            <?php elseif ($bloco['tipo'] === 'grafico'): ?>
+                <div class="gc-rel-grafico" role="img" aria-label="<?php echo esc_attr($bloco['titulo']); ?>"><?php echo $bloco['svg']; // montado aqui, com textos escapados ?></div>
+            <?php elseif (!$bloco['linhas']): ?>
+                <p class="gc-rel-nota"><?php _e('Nada no período.', 'gestao-coletiva'); ?></p>
+            <?php else: ?>
+                <div class="gc-rel-rolagem">
+                <table>
+                    <thead><tr><?php foreach ($bloco['colunas'] as $coluna): ?><th scope="col" class="gc-rel-<?php echo $coluna[2]; ?>"><?php echo esc_html($coluna[0]); ?></th><?php endforeach; ?></tr></thead>
+                    <tbody>
+                    <?php foreach ($bloco['linhas'] as $linha): ?>
+                        <tr><?php foreach ($linha as $i => $celula): ?><td class="gc-rel-<?php echo $bloco['colunas'][$i][2]; ?>"><?php echo esc_html($celula); ?></td><?php endforeach; ?></tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                    <?php if ($bloco['rodape']): ?>
+                    <tfoot><tr><?php foreach ($bloco['rodape'] as $i => $celula): ?><td class="gc-rel-<?php echo $bloco['colunas'][$i][2]; ?>"><?php echo esc_html($celula); ?></td><?php endforeach; ?></tr></tfoot>
+                    <?php endif; ?>
+                </table>
+                </div>
+            <?php endif; ?>
+            
+            <?php if (!empty($bloco['nota'])): ?><p class="gc-rel-nota"><?php echo esc_html($bloco['nota']); ?></p><?php endif; ?>
+        <?php endforeach; ?>
+        <?php
+        return ob_get_clean();
+    }
+    
+    public static function estilo() {
+        ob_start();
+        ?>
         <style>
         .gc-relatorio-elaborado { background: #fff; color: #1d2327; padding: 20px; margin: 20px 0; border: 1px solid #dcdcde; border-radius: 6px; }
         .gc-relatorio-elaborado h3 { margin: 0; font-size: 1.35em; color: #1d2327; }
